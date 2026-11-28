@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { ReactNode, useEffect, useRef, useState } from 'react';
 import type { AlbumDto } from '../api';
 import { playerControls } from '../player/usePlayerAudio';
 
@@ -8,9 +8,11 @@ interface Props {
   currentAlbumId?: number;
   playing: boolean;
   onOpen: (id: number) => void;
+  /** Conteúdo extra no cabeçalho, ao lado do título (ex.: "Ver todos"). */
+  action?: ReactNode;
 }
 
-export function AlbumCarousel({ albums, albumTrackIds, currentAlbumId, playing, onOpen }: Props) {
+export function AlbumCarousel({ albums, albumTrackIds, currentAlbumId, playing, onOpen, action }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [showArrows, setShowArrows] = useState(false);
   const [canLeft, setCanLeft] = useState(false);
@@ -82,6 +84,7 @@ export function AlbumCarousel({ albums, albumTrackIds, currentAlbumId, playing, 
     <>
       <div className="album-section-header">
         <h2>Álbuns</h2>
+        {action}
         {showArrows && (
           <div className="carousel-arrows">
             <button onClick={() => scroll(-1)} disabled={!canLeft} aria-label="Anteriores">
