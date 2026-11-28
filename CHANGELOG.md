@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.3.0](https://github.com/andreyhideki/vitrolaMusic/compare/v0.2.0...v0.3.0) (2026-11-28)
+
+
+### Novidades
+
+* **config:** interruptores nas opções liga/desliga e slider para a limpeza automática ([116e679](https://github.com/andreyhideki/vitrolaMusic/commit/116e679684bb80804ae3098df11ce6705a736270))
+* **config:** remove a opção "Cookies do YouTube" ([6c1c7e3](https://github.com/andreyhideki/vitrolaMusic/commit/6c1c7e34fab63cb6dc4b34b636795f3e5d5b2064))
+* **inicio:** exibir playlists e álbuns em lista com capa pequena ([3f1a1bd](https://github.com/andreyhideki/vitrolaMusic/commit/3f1a1bd01a8f5ab607bfbb1deb3c1647163a5d72))
+* **inicio:** filtros em linha única com rolagem horizontal em telas pequenas ([2ea2918](https://github.com/andreyhideki/vitrolaMusic/commit/2ea2918cefd5827812248257569226bbebc1d84a))
+* **inicio:** filtros Tudo/Playlists/Álbuns/Músicas e quantidade de itens configurável ([4df5582](https://github.com/andreyhideki/vitrolaMusic/commit/4df55826cbef0361131ea7b08a6045a24eae9964))
+* **menu:** menu lateral em barra de ícones no celular e tablet, com expandir e gesto de deslizar ([0650a8c](https://github.com/andreyhideki/vitrolaMusic/commit/0650a8cab34246ddb13fb190635d4155e16bea50))
+* **playlists:** capa em mosaico com as capas dos álbuns ([746e27b](https://github.com/andreyhideki/vitrolaMusic/commit/746e27bf9038040b6ed8c1d3dbd4fb84443e005d))
+* **streaming:** opção de streaming vale na hora e libera o ▶ de músicas não baixadas ([7c4e4dc](https://github.com/andreyhideki/vitrolaMusic/commit/7c4e4dc088d14eda1c538e548143e008788613e7))
+
+
+### Correções
+
+* **carro:** botão ✕ do modo carro coberto pela capa no celular em pé ([0f70668](https://github.com/andreyhideki/vitrolaMusic/commit/0f706684bf5ca034ebf85d3948ac0a95b317e218))
+* **estatisticas:** layout não vaza da tela em telas pequenas ([8aecef2](https://github.com/andreyhideki/vitrolaMusic/commit/8aecef2755047d4a8ab627d54f8fe62f712e8ad2))
+* **inicio:** remove o botão "Buy me a coffee" da tela inicial ([70263d8](https://github.com/andreyhideki/vitrolaMusic/commit/70263d854e2b4ebbcc1585554cec64a631750408))
+* **textos:** revisa os textos da interface ([5b6684b](https://github.com/andreyhideki/vitrolaMusic/commit/5b6684b6a12c60d6b0729c5ea5c6ee30083287be))
+
 ## [0.2.0](https://github.com/andreyhideki/vitrolaMusic/compare/v0.1.0...v0.2.0) (2026-11-20)
 
 
