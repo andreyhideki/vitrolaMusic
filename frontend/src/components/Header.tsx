@@ -8,17 +8,11 @@ export function Header() {
   const { canGoBack, canGoForward, back, forward } = useNav();
   const { theme, toggle } = useTheme();
   const isMobile = useUi((s) => s.screen === 'mobile');
-  const openDrawer = useUi((s) => s.openDrawer);
   const showCar = useCarMode((s) => s.show);
 
   return (
     <header className="top-bar">
       <div className="nav-buttons">
-        {isMobile && (
-          <button className="menu-toggle" onClick={openDrawer} aria-label="Abrir menu">
-            ☰
-          </button>
-        )}
         <button onClick={() => back()} disabled={!canGoBack} aria-label="Voltar" title="Voltar">
           <Chevron direction="left" />
         </button>

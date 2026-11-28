@@ -20,40 +20,27 @@ export function Sidebar() {
   const collapsed = useSidebarCollapsed();
   const toggleSidebar = useUi((s) => s.toggleSidebar);
   const screen = useUi((s) => s.screen);
-  const drawerOpen = useUi((s) => s.drawerOpen);
-  const isMobile = screen === 'mobile';
-  const closeDrawer = useUi((s) => s.closeDrawer);
+  // Tablet/celular com o menu aberto: fica por cima da página (a barra de ícones não muda de largura).
+  const overlay = screen !== 'desktop' && !collapsed;
+  const collapseOverlay = useUi((s) => s.collapseOverlay);
 
-  // Botão "voltar" do aparelho fecha a gaveta em vez de sair da página.
+  // Recolhe ao navegar, com Esc e com o "voltar" do aparelho.
   useEffect(() => {
-    if (!isMobile || !drawerOpen) return;
-    history.pushState({ vitrolaDrawer: true }, '');
-    const onPop = () => closeDrawer();
-    window.addEventListener('popstate', onPop);
-    return () => {
-      window.removeEventListener('popstate', onPop);
-      // Fechou por outro meio (toque fora, navegação): remove a entrada extra.
-      if (history.state?.vitrolaDrawer) history.back();
-    };
-  }, [isMobile, drawerOpen, closeDrawer]);
-
-  useBackHandler(isMobile && drawerOpen, closeDrawer);
-
-  // Fecha a gaveta com Esc.
+    collapseOverlay();
+  }, [view, collapseOverlay]);
+  useBackHandler(overlay, collapseOverlay);
+  useSwipeToggle(screen !== 'desktop', overlay);
   useEffect(() => {
-    if (!isMobile || !drawerOpen) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && closeDrawer();
+    if (!overlay) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && collapseOverlay();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [isMobile, drawerOpen, closeDrawer]);
+  }, [overlay, collapseOverlay]);
 
   return (
-    <aside
-      className={`sidebar ${collapsed ? 'collapsed' : ''} ${isMobile ? 'drawer' : ''} ${
-        isMobile && drawerOpen ? 'open' : ''
-      }`}
-      aria-hidden={isMobile && !drawerOpen ? true : undefined}
-    >
+    <>
+    {overlay && <div className="sidebar-backdrop" onClick={collapseOverlay} aria-hidden="true" />}
+    <aside className={`sidebar ${collapsed ? 'collapsed' : ''} ${overlay ? 'overlay' : ''} ${screen !== 'desktop' ? 'rail' : ''}`}>
       <div className="brand">
         <img
           src={collapsed ? '/logo-icon.png' : '/logo-vertical.png'}
@@ -61,16 +48,16 @@ export function Sidebar() {
           className="brand-logo"
         />
       </div>
-      {screen !== 'tablet' && (
-        <button
-          className="collapse-toggle"
-          onClick={toggleSidebar}
-          aria-label={isMobile ? 'Fechar menu' : collapsed ? 'Expandir menu' : 'Colapsar menu'}
-          title={isMobile ? 'Fechar menu' : collapsed ? 'Expandir menu' : 'Colapsar menu'}
-        >
-          {isMobile ? '✕' : <Chevron direction={collapsed ? 'right' : 'left'} />}
-        </button>
-      )}
+      {/* No desktop o botão fica no canto; no tablet/celular, abaixo do logo (a barra é estreita). */}
+      <button
+        className="collapse-toggle"
+        onClick={toggleSidebar}
+        aria-label={collapsed ? 'Expandir menu' : 'Recolher menu'}
+        title={collapsed ? 'Expandir menu' : 'Recolher menu'}
+        aria-expanded={!collapsed}
+      >
+        <Chevron direction={collapsed ? 'right' : 'left'} />
+      </button>
       <nav>
         {MENU.map((item) => (
           <button
@@ -97,10 +84,13 @@ export function Sidebar() {
           <span className="menu-icon">📊</span>
           {!collapsed && <span className="menu-label">Paranoic</span>}
         </button>
-        <button onClick={() => {
-            closeDrawer();
+        <button
+          onClick={() => {
+            collapseOverlay();
             setSettingsOpen(true);
-          }} title="Configurações">
+          }}
+          title="Configurações"
+        >
           <span className="menu-icon">⚙</span>
           {!collapsed && <span className="menu-label">Configurações</span>}
         </button>
@@ -119,5 +109,53 @@ export function Sidebar() {
       </div>
       <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </aside>
+    </>
   );
+}
+
+/** Distância mínima (px) do deslize horizontal para abrir/fechar o menu. */
+const SWIPE_MIN = 50;
+/** Área (px a partir da esquerda) onde o deslize para a direita pode começar: a barra de ícones e um pouco além. */
+const SWIPE_EDGE = 96;
+
+/**
+ * Tablet/celular: deslizar o dedo para a direita a partir da barra de ícones abre o menu
+ * com os nomes; com ele aberto, deslizar para a esquerda (em qualquer ponto) fecha.
+ * Só conta gesto horizontal: rolar a página na vertical não abre o menu.
+ */
+function useSwipeToggle(enabled: boolean, expanded: boolean) {
+  useEffect(() => {
+    if (!enabled) return;
+    let start: { x: number; y: number } | null = null;
+
+    const onStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1) return (start = null);
+      // Modo carro ou modal na tela: o gesto é deles.
+      if (document.querySelector('.car-player, .modal-overlay')) return (start = null);
+      const t = e.touches[0];
+      // Fechado: só a partir da barra/borda esquerda (não briga com carrosséis e sliders da página).
+      start = expanded || t.clientX <= SWIPE_EDGE ? { x: t.clientX, y: t.clientY } : null;
+    };
+    const onEnd = (e: TouchEvent) => {
+      if (!start) return;
+      const t = e.changedTouches[0];
+      const dx = t.clientX - start.x;
+      const dy = t.clientY - start.y;
+      start = null;
+      if (Math.abs(dx) < SWIPE_MIN || Math.abs(dy) > Math.abs(dx) * 0.6) return;
+      const { overlayExpanded, toggleSidebar } = useUi.getState();
+      if (dx > 0 && !overlayExpanded) toggleSidebar();
+      else if (dx < 0 && overlayExpanded) toggleSidebar();
+    };
+    const onCancel = () => (start = null);
+
+    document.addEventListener('touchstart', onStart, { passive: true });
+    document.addEventListener('touchend', onEnd, { passive: true });
+    document.addEventListener('touchcancel', onCancel, { passive: true });
+    return () => {
+      document.removeEventListener('touchstart', onStart);
+      document.removeEventListener('touchend', onEnd);
+      document.removeEventListener('touchcancel', onCancel);
+    };
+  }, [enabled, expanded]);
 }
