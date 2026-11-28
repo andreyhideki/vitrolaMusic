@@ -37,7 +37,7 @@
 - Metadados externos vêm de `api/src/services/catalogApi.ts`. Identificadores externos usam o prefixo `catalog:`; a migração em `api/src/db.ts` converte prefixos legados ao iniciar.
 - A tabela `tracks` possui a coluna `last_played_at`. O endpoint `POST /api/tracks/:id/played` registra a reprodução; o player chama esse endpoint ao iniciar uma faixa.
 - A tela inicial mostra o espaço usado pelas músicas baixadas via `GET /api/library/usage`.
-- A configuração `cleanupUnusedAfterDays` (0 = desativado) define em quantos dias faixas baixadas e não tocadas são removidas automaticamente pelo scheduler (`api/src/services/cleanup.ts`); o valor de 180 dias está disponível na UI.
+- A configuração `cleanupUnusedAfterDays` (0 = desativado) define em quantos dias faixas baixadas e não tocadas são removidas automaticamente pelo scheduler (`api/src/services/cleanup.ts`); nas Configurações é um slider de 0 (não apagar) a 365 dias, de 5 em 5.
 - **Sem cookies do YouTube:** a opção foi removida (o acesso anônimo basta). O `yt-dlp` não recebe `--cookies`; ao iniciar, `api/src/settings.ts` apaga o `./data/youtube-cookies.txt` e a chave `youtubeCookiesPath` deixados por versões antigas (eram credenciais da conta Google). Se o YouTube começar a bloquear, recuperar a implementação pelo histórico do git (commit anterior à remoção).
 - O `externalProvider` (`api/src/services/external.ts`) usa `--extractor-args "youtube:player_client=android"` para contornar restrições SABR que bloqueiam o cliente web.
 - Nome final dos arquivos: `Artista - Álbum - Título.mp3`.
@@ -142,6 +142,7 @@
 - Sempre que alterar dependências, rode `make reset` para recriar os volumes de `node_modules`.
 - Valide alterações de tipo com `make typecheck` antes de considerar a tarefa pronta.
 - Não confie cegamente em `download_status = 'ready'`: verifique a existência do arquivo no disco quando o status afetar a UI.
+- Opções liga/desliga usam o componente `Switch` (`frontend/src/components/Switch.tsx`: checkbox com `role="switch"` e visual de chave, classe `.switch-row`), não checkbox solto.
 - Textos da interface: use `plural()` (`frontend/src/format.ts`) para contagens ("1 faixa" / "2 faixas") e `REPEAT_LABEL` para o modo de repetição. Termos: "música" nas telas gerais e "faixa" dentro de álbum/playlist; sem anglicismos ("Silenciar", não "Mutar"; "Recolher", não "Colapsar"; "reproduções", não "plays"). Textos que só valem no PC (Docker, `make`, `.env`, login, pasta de mídia) ficam escondidos no APK com `platform.nativeApp`.
 - Mantenha este `AGENTS.md` atualizado conforme novas features, regras ou gotchas forem descobertos.
 - Configuração do frontend via variáveis em `frontend/.env` (ignorado pelo git; modelo em `frontend/.env.example`, tipagem em `frontend/src/vite-env.d.ts`). O `vite.config.ts` expõe os prefixos `VITE_` e `URL_` (`envPrefix`). `URL_BUY_ME_A_COFFEE` define o link de apoio; se ausente, usa o padrão `https://buy.stripe.com/7sYcN7a5BdqVg1adWrcAo00` (em `frontend/src/config.ts`); se definida vazia, o botão some do menu lateral (único lugar onde aparece; saiu da Início). Valores com esses prefixos vão para o bundle do navegador: nunca coloque segredos neles. Após alterar o `.env` ou o `vite.config.ts`, reinicie o container `web`.

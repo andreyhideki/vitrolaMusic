@@ -938,6 +938,50 @@ body.theme-light .warning-box { background: #ff6b6b18; color: #b53b3b; }
   width: auto;
 }
 
+/* Interruptor liga/desliga (componente Switch): texto à esquerda, chave à direita. */
+.modal label.switch-row,
+.switch-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  cursor: pointer;
+}
+.switch-row > span { flex: 1; min-width: 0; }
+.modal .switch-row input[role='switch'],
+.switch-row input[role='switch'] {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  position: relative;
+  width: 48px;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 14px;
+  background: var(--border);
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+.switch-row input[role='switch']::before {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px #0006;
+  transition: transform 0.2s ease;
+}
+.modal .switch-row input[role='switch']:checked,
+.switch-row input[role='switch']:checked { background: var(--accent); }
+.switch-row input[role='switch']:checked::before { transform: translateX(20px); }
+.switch-row input[role='switch']:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
 .modal label.confirm-option {
   flex-direction: row;
   align-items: center;
