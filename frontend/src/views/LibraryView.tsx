@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { ReactNode, useEffect, useState } from 'react';
 import { api, AlbumDto, errorMessage, GenreDto, LibraryResponse, PlaylistSummary, send, TrackDto } from '../api';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { BUY_ME_A_COFFEE_URL } from '../config';
@@ -10,15 +10,27 @@ import { usePlayback } from '../player/playback';
 import { TrackList } from '../components/TrackList';
 import { AlbumCarousel } from '../components/AlbumCarousel';
 import { fmtBytes } from '../format';
+import { takeLimit, useHomePrefs } from '../homePrefs';
 import { AlbumList, HomeLayout, loadHomeLayout, PlaylistList, saveHomeLayout } from '../components/MediaList';
 
-type LibraryMode = 'home' | 'albums' | 'tracks';
+type LibraryMode = 'home' | 'playlists' | 'albums' | 'tracks';
 
 const VIEW_OPTIONS: { id: LibraryMode; label: string }[] = [
-  { id: 'home', label: 'Início' },
-  { id: 'albums', label: 'Álbuns baixados' },
-  { id: 'tracks', label: 'Músicas baixadas' },
+  { id: 'home', label: 'Tudo' },
+  { id: 'playlists', label: 'Playlists' },
+  { id: 'albums', label: 'Álbuns' },
+  { id: 'tracks', label: 'Músicas' },
 ];
+
+/** Cabeçalho de seção da visão "Tudo", com "Ver todos" quando a lista foi cortada pelo limite. */
+function SectionHeader({ title, action }: { title: string; action?: ReactNode }) {
+  return (
+    <div className="album-section-header">
+      <h2>{title}</h2>
+      {action}
+    </div>
+  );
+}
 
 interface LibraryState {
   genre: number | '';
@@ -34,6 +46,7 @@ export function LibraryView() {
   const [usage, setUsage] = useState<{ bytes: number; trackCount: number } | null>(null);
   const [genre, setGenre] = useState<number | ''>(saved?.genre ?? '');
   const [view, setView] = useState<LibraryMode>(saved?.view ?? 'home');
+  const limit = useHomePrefs((s) => s.limit);
   const [layout, setLayoutState] = useState<HomeLayout>(loadHomeLayout);
   const setLayout = (l: HomeLayout) => {
     saveHomeLayout(l);
@@ -156,6 +169,35 @@ export function LibraryView() {
 
   const readyTracks = (library?.tracks ?? []).filter((t) => t.downloadStatus === 'ready');
   const readyTrackIds = readyTracks.map((t) => String(t.id));
+
+  const allAlbums = library?.albums ?? [];
+  const allTracks = library?.tracks ?? [];
+
+  /** "Ver todos (N)": abre o filtro da seção (sempre que ela tem itens, mesmo sem corte pelo limite). */
+  function seeAll(total: number, mode: LibraryMode) {
+    if (total === 0) return undefined;
+    return (
+      <button className="see-all" onClick={() => setView(mode)}>
+        Ver todos ({total})
+      </button>
+    );
+  }
+
+  function renderPlaylists(items: PlaylistSummary[]) {
+    if (playlists.length === 0) return <p className="muted">Nenhuma playlist ainda.</p>;
+    if (layout === 'list') return <PlaylistList playlists={items} onOpen={(id) => go({ kind: 'playlist', id })} />;
+    return (
+      <div className="cards">
+        {items.map((p) => (
+          <button key={p.id} className="card" onClick={() => go({ kind: 'playlist', id: p.id })}>
+            <div className="card-placeholder">🎵</div>
+            <div>{p.name}</div>
+            <div className="muted">{p.trackCount} faixas</div>
+          </button>
+        ))}
+      </div>
+    );
+  }
 
   function albumTrackIds(albumId: number): string[] {
     return (library?.tracks ?? [])
@@ -289,6 +331,11 @@ export function LibraryView() {
             library && <TrackList tracks={readyTracks} showAlbum onDelete={askDeleteTrack} onDeleteMany={askDeleteTracks} />
           )}
         </>
+      ) : view === 'playlists' ? (
+        <>
+          <h2>Playlists</h2>
+          {renderPlaylists(playlists)}
+        </>
       ) : view === 'albums' ? (
         <>
           <h2>Álbuns baixados</h2>
@@ -346,31 +393,17 @@ export function LibraryView() {
         </>
       ) : (
         <>
-          <h2>Playlists</h2>
-          {playlists.length === 0 ? (
-            <p className="muted">Nenhuma playlist ainda.</p>
-          ) : layout === 'list' ? (
-            <PlaylistList playlists={playlists} onOpen={(id) => go({ kind: 'playlist', id })} />
-          ) : (
-            <div className="cards">
-              {playlists.map((p) => (
-                <button key={p.id} className="card" onClick={() => go({ kind: 'playlist', id: p.id })}>
-                  <div className="card-placeholder">🎵</div>
-                  <div>{p.name}</div>
-                  <div className="muted">{p.trackCount} faixas</div>
-                </button>
-              ))}
-            </div>
-          )}
+          <SectionHeader title="Playlists" action={seeAll(playlists.length, 'playlists')} />
+          {renderPlaylists(takeLimit(playlists, limit))}
 
           {layout === 'list' ? (
             <>
-              <h2>Álbuns</h2>
-              {library && library.albums.length === 0 ? (
+              <SectionHeader title="Álbuns" action={seeAll(allAlbums.length, 'albums')} />
+              {library && allAlbums.length === 0 ? (
                 <p className="muted">Nenhum álbum baixado ainda.</p>
               ) : (
                 <AlbumList
-                  albums={library?.albums ?? []}
+                  albums={takeLimit(allAlbums, limit)}
                   albumTrackIds={albumTrackIds}
                   currentAlbumId={currentAlbumId}
                   playing={playing}
@@ -380,19 +413,27 @@ export function LibraryView() {
             </>
           ) : (
             <AlbumCarousel
-              albums={library?.albums ?? []}
+              albums={takeLimit(allAlbums, limit)}
               albumTrackIds={albumTrackIds}
               currentAlbumId={currentAlbumId}
               playing={playing}
               onOpen={(id) => go({ kind: 'album', id })}
+              action={seeAll(allAlbums.length, 'albums')}
             />
           )}
 
-          <h2>Faixas</h2>
-          {library && library.tracks.length === 0 ? (
+          <SectionHeader title="Faixas" action={seeAll(allTracks.length, 'tracks')} />
+          {library && allTracks.length === 0 ? (
             <p className="muted">Nenhuma faixa baixada ainda. Use a busca para importar.</p>
           ) : (
-            library && <TrackList tracks={library.tracks} showAlbum onDelete={askDeleteTrack} onDeleteMany={askDeleteTracks} />
+            library && (
+              <TrackList
+                tracks={takeLimit(allTracks, limit)}
+                showAlbum
+                onDelete={askDeleteTrack}
+                onDeleteMany={askDeleteTracks}
+              />
+            )
           )}
         </>
       )}

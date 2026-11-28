@@ -6,6 +6,7 @@ import { playerControls } from '../player/usePlayerAudio';
 import { useNotice } from '../notice';
 import { useCarMode } from '../carMode';
 import { platform } from '../platform';
+import { HOME_LIMIT_MAX, useHomePrefs } from '../homePrefs';
 import { useBackHandler } from '../backButton';
 import { APP_VERSION, AppVersion, fetchServerVersion, forceUpdate, formatVersion, sameVersion } from '../version';
 
@@ -26,6 +27,8 @@ const CLEANUP_OPTIONS: { value: number; label: string }[] = [
 ];
 
 export function SettingsModal({ open, onClose }: Props) {
+  const homeLimit = useHomePrefs((s) => s.limit);
+  const setHomeLimit = useHomePrefs((s) => s.setLimit);
   const carAuto = useCarMode((s) => s.auto);
   const setCarAuto = useCarMode((s) => s.setAuto);
   const carPermission = useCarMode((s) => s.permission);
@@ -151,6 +154,26 @@ export function SettingsModal({ open, onClose }: Props) {
               <span>Tocar via streaming externo sem baixar</span>
             </label>
             <p className="hint">Quando ativo, o player toca diretamente da fonte externa se o arquivo ainda não estiver baixado.</p>
+          </div>
+
+          <div className="form-group">
+            <label htmlFor="home-limit">
+              Itens por seção na tela Início: <strong>{homeLimit > 0 ? homeLimit : 'todos'}</strong>
+            </label>
+            <input
+              id="home-limit"
+              type="range"
+              className="range"
+              min={0}
+              max={HOME_LIMIT_MAX}
+              step={1}
+              value={homeLimit}
+              onChange={(e) => setHomeLimit(Number(e.target.value))}
+            />
+            <p className="hint">
+              Quantas playlists, álbuns e músicas a visão "Tudo" da Início mostra (cada seção tem "Ver todos").
+              Use 0 para mostrar tudo. Vale na hora e fica salvo neste aparelho.
+            </p>
           </div>
 
           <div className="form-group">
