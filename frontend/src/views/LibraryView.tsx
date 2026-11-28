@@ -10,6 +10,7 @@ import { usePlayback } from '../player/playback';
 import { TrackList } from '../components/TrackList';
 import { AlbumCarousel } from '../components/AlbumCarousel';
 import { fmtBytes } from '../format';
+import { AlbumList, HomeLayout, loadHomeLayout, PlaylistList, saveHomeLayout } from '../components/MediaList';
 
 type LibraryMode = 'home' | 'albums' | 'tracks';
 
@@ -33,6 +34,11 @@ export function LibraryView() {
   const [usage, setUsage] = useState<{ bytes: number; trackCount: number } | null>(null);
   const [genre, setGenre] = useState<number | ''>(saved?.genre ?? '');
   const [view, setView] = useState<LibraryMode>(saved?.view ?? 'home');
+  const [layout, setLayoutState] = useState<HomeLayout>(loadHomeLayout);
+  const setLayout = (l: HomeLayout) => {
+    saveHomeLayout(l);
+    setLayoutState(l);
+  };
   const [error, setError] = useState('');
   const [confirm, setConfirm] = useState<{
     open: boolean;
@@ -252,6 +258,26 @@ export function LibraryView() {
             {o.label}
           </button>
         ))}
+        {view !== 'tracks' && (
+          <div className="layout-toggle" role="group" aria-label="Exibir álbuns e playlists como">
+            <button
+              className={`badge ${layout === 'grid' ? 'active' : ''}`}
+              onClick={() => setLayout('grid')}
+              aria-pressed={layout === 'grid'}
+              title="Exibir em grade"
+            >
+              ▦ Grade
+            </button>
+            <button
+              className={`badge ${layout === 'list' ? 'active' : ''}`}
+              onClick={() => setLayout('list')}
+              aria-pressed={layout === 'list'}
+              title="Exibir em lista"
+            >
+              ☰ Lista
+            </button>
+          </div>
+        )}
       </div>
 
       {view === 'tracks' ? (
@@ -268,6 +294,14 @@ export function LibraryView() {
           <h2>Álbuns baixados</h2>
           {library && library.albums.length === 0 ? (
             <p className="muted">Nenhum álbum baixado ainda.</p>
+          ) : layout === 'list' ? (
+            <AlbumList
+              albums={library?.albums ?? []}
+              albumTrackIds={albumTrackIds}
+              currentAlbumId={currentAlbumId}
+              playing={playing}
+              onOpen={(id) => go({ kind: 'album', id })}
+            />
           ) : (
             <div className="cards">
               {(library?.albums ?? []).map((a) => {
@@ -315,6 +349,8 @@ export function LibraryView() {
           <h2>Playlists</h2>
           {playlists.length === 0 ? (
             <p className="muted">Nenhuma playlist ainda.</p>
+          ) : layout === 'list' ? (
+            <PlaylistList playlists={playlists} onOpen={(id) => go({ kind: 'playlist', id })} />
           ) : (
             <div className="cards">
               {playlists.map((p) => (
@@ -327,13 +363,30 @@ export function LibraryView() {
             </div>
           )}
 
-          <AlbumCarousel
-            albums={library?.albums ?? []}
-            albumTrackIds={albumTrackIds}
-            currentAlbumId={currentAlbumId}
-            playing={playing}
-            onOpen={(id) => go({ kind: 'album', id })}
-          />
+          {layout === 'list' ? (
+            <>
+              <h2>Álbuns</h2>
+              {library && library.albums.length === 0 ? (
+                <p className="muted">Nenhum álbum baixado ainda.</p>
+              ) : (
+                <AlbumList
+                  albums={library?.albums ?? []}
+                  albumTrackIds={albumTrackIds}
+                  currentAlbumId={currentAlbumId}
+                  playing={playing}
+                  onOpen={(id) => go({ kind: 'album', id })}
+                />
+              )}
+            </>
+          ) : (
+            <AlbumCarousel
+              albums={library?.albums ?? []}
+              albumTrackIds={albumTrackIds}
+              currentAlbumId={currentAlbumId}
+              playing={playing}
+              onOpen={(id) => go({ kind: 'album', id })}
+            />
+          )}
 
           <h2>Faixas</h2>
           {library && library.tracks.length === 0 ? (
