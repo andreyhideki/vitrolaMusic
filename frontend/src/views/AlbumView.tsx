@@ -8,6 +8,7 @@ import { playerControls } from '../player/usePlayerAudio';
 import { fmtBitrate, fmtDuration, STATUS_LABEL } from '../format';
 import { usePlayerStore } from '../player/store';
 import { usePlayback } from '../player/playback';
+import { canPlayStatus, useStreaming } from '../streaming';
 import { PlayingIcon, TrackPlayButton } from '../components/TrackPlayButton';
 
 interface AlbumResponse {
@@ -23,6 +24,7 @@ interface ProgressInfo {
 export function AlbumView({ id }: { id: number }) {
   const currentTrackId = usePlayerStore((s) => s.currentTrackId);
   const playing = usePlayback((s) => s.playing);
+  const streaming = useStreaming((s) => s.enabled);
   const [data, setData] = useState<AlbumResponse | null>(null);
   const [error, setError] = useState('');
   const [importingTracks, setImportingTracks] = useState<Set<string>>(new Set());
@@ -196,7 +198,9 @@ export function AlbumView({ id }: { id: number }) {
   if (!data) return <p className="muted">Carregando…</p>;
 
   const { album, tracks } = data;
-  const readyIds = tracks.filter((t) => t.downloadStatus === 'ready' && t.id > 0).map((t) => String(t.id));
+  // Faixas que podem tocar: baixadas, ou (com o streaming ligado) ainda baixando/com falha.
+  const statusOf = (t: (typeof tracks)[number]) => progressMap[t.id]?.status ?? t.downloadStatus;
+  const readyIds = tracks.filter((t) => t.id > 0 && canPlayStatus(statusOf(t), streaming)).map((t) => String(t.id));
   const albumIsCurrent = !!currentTrackId && tracks.some((t) => t.id > 0 && String(t.id) === currentTrackId);
 
   return (
@@ -235,6 +239,7 @@ export function AlbumView({ id }: { id: number }) {
           const progress = isLocal ? progressMap[t.id] : undefined;
           const effectiveStatus = progress?.status ?? t.downloadStatus;
           const ready = isLocal && effectiveStatus === 'ready';
+          const playable = isLocal && canPlayStatus(effectiveStatus, streaming);
           const downloading = isLocal && effectiveStatus !== 'ready' && effectiveStatus !== 'failed';
           const showProgress = downloading && (progress?.percent ?? 0) < 100;
 
@@ -243,8 +248,8 @@ export function AlbumView({ id }: { id: number }) {
               <TrackPlayButton
                 trackId={isLocal ? t.id : null}
                 title={t.title}
-                ready={ready}
-                onPlay={() => playerControls.playFrom(readyIds, readyIds.indexOf(String(t.id)), { kind: 'album', id })}
+                ready={playable}
+                onPlay={() => playerControls.playFrom(readyIds, Math.max(0, readyIds.indexOf(String(t.id))), { kind: 'album', id })}
               />
               <span className="num muted">
                 {isLocal && String(t.id) === currentTrackId && playing ? <PlayingIcon /> : (t.trackNumber ?? i + 1)}

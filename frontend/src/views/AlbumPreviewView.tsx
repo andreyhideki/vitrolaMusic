@@ -6,6 +6,7 @@ import { playerControls } from '../player/usePlayerAudio';
 import { fmtBitrate, fmtDuration, STATUS_LABEL } from '../format';
 import { usePlayerStore } from '../player/store';
 import { usePlayback } from '../player/playback';
+import { canPlayStatus, useStreaming } from '../streaming';
 import { PlayingIcon, TrackPlayButton } from '../components/TrackPlayButton';
 
 interface ProgressInfo {
@@ -18,6 +19,7 @@ export function AlbumPreviewView({ catalogId, type = 'album' }: { catalogId: str
   const isPlaylist = type === 'playlist';
   const currentTrackId = usePlayerStore((s) => s.currentTrackId);
   const playing = usePlayback((s) => s.playing);
+  const streaming = useStreaming((s) => s.enabled);
   const [data, setData] = useState<AlbumPreviewResponse | null>(null);
   const [error, setError] = useState('');
   const [importingAlbum, setImportingAlbum] = useState(false);
@@ -178,13 +180,14 @@ export function AlbumPreviewView({ catalogId, type = 'album' }: { catalogId: str
           const progress = localId ? progressMap[localId] : undefined;
           const effectiveStatus = progress?.status ?? t.downloadStatus;
           const ready = effectiveStatus === 'ready' && localId !== null;
+          const playable = localId !== null && canPlayStatus(effectiveStatus, streaming);
           const downloading = localId !== null && effectiveStatus !== 'ready' && effectiveStatus !== 'failed';
           const showProgress = downloading && (progress?.percent ?? 0) < 100;
           const imported = localId !== null && importedTrackIds.has(localId);
 
           return (
             <li key={t.catalogId} className={`track ${ready ? '' : 'unavailable'} ${localId !== null && String(localId) === currentTrackId ? 'playing' : ''}`}>
-              <TrackPlayButton trackId={localId} title={t.title} ready={ready} onPlay={() => localId && playTrack(localId, i)} />
+              <TrackPlayButton trackId={localId} title={t.title} ready={playable} onPlay={() => localId && playTrack(localId, i)} />
               <span className="num muted">
                 {localId !== null && String(localId) === currentTrackId && playing ? <PlayingIcon /> : (t.trackNumber ?? i + 1)}
               </span>
