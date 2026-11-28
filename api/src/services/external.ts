@@ -63,14 +63,13 @@ export const externalProvider: AudioProvider = {
     const out = tmpPath(track.id);
     const settings = getSettings();
     const quality = audioQualityArg(settings.audioQuality);
-    const cookiesPath = settings.youtubeCookiesPath;
 
     // Remove arquivo temporário anterior, se existir, para evitar conflitos.
     await fs.rm(out, { force: true });
     downloadProgress.set(track.id, 0);
 
     try {
-      await runDownloaderWithFallback(track.id, out, quality, query, cookiesPath);
+      await runDownloader(track.id, out, quality, query);
     } catch (err) {
       await fs.rm(out, { force: true });
       downloadProgress.delete(track.id);
@@ -89,7 +88,7 @@ export const externalProvider: AudioProvider = {
   },
 };
 
-function runDownloader(trackId: number, out: string, quality: string, query: string, cookiesPath?: string): Promise<void> {
+function runDownloader(trackId: number, out: string, quality: string, query: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const args = [
       '--no-playlist',
@@ -102,9 +101,6 @@ function runDownloader(trackId: number, out: string, quality: string, query: str
       '--newline',
       '--progress-template', '[download] %(progress._percent_str)s',
     ];
-    if (cookiesPath) {
-      args.push('--cookies', cookiesPath);
-    }
     args.push('-o', out, query);
 
     const proc = spawn(DOWNLOADER_BIN, args, { timeout: TIMEOUT_MS });
@@ -135,30 +131,6 @@ function runDownloader(trackId: number, out: string, quality: string, query: str
   });
 }
 
-/**
- * Tenta o download primeiro sem cookies (anonimamente). Muitas contas no
- * experimento SABR-only do YouTube só conseguem formatos com o cliente web,
- * enquanto conexões anônimas conseguem áudio via cliente mobile. Se falhar e
- * houver cookies configurados, faz uma segunda tentativa com os cookies.
- */
-async function runDownloaderWithFallback(
-  trackId: number,
-  out: string,
-  quality: string,
-  query: string,
-  cookiesPath?: string,
-): Promise<void> {
-  try {
-    await runDownloader(trackId, out, quality, query, undefined);
-    return;
-  } catch (err) {
-    if (!cookiesPath) throw err;
-  }
-  // Limpa eventual arquivo parcial da primeira tentativa.
-  await fs.rm(out, { force: true });
-  await runDownloader(trackId, out, quality, query, cookiesPath);
-}
-
 /** Indica se um caminho é um temporário gerado por este provider. */
 export function isTmpExternal(filePath: string): boolean {
   const name = path.basename(filePath);
@@ -175,7 +147,6 @@ export async function getStreamUrl(track: TrackForDownload): Promise<string | nu
   const query = `ytsearch1:${track.artistName} - ${track.title}`;
   const settings = getSettings();
   const quality = audioQualityArg(settings.audioQuality);
-  const cookiesPath = settings.youtubeCookiesPath;
 
   const baseArgs = [
     '--no-playlist',
@@ -188,18 +159,11 @@ export async function getStreamUrl(track: TrackForDownload): Promise<string | nu
     '-g',
   ];
 
-  async function tryStream(args: string[]): Promise<string | null> {
-    try {
-      const { stdout } = await execFileAsync(DOWNLOADER_BIN, args, { timeout: 60_000 });
-      const url = stdout.trim().split('\n')[0];
-      return url || null;
-    } catch {
-      return null;
-    }
+  try {
+    const { stdout } = await execFileAsync(DOWNLOADER_BIN, [...baseArgs, query], { timeout: 60_000 });
+    const url = stdout.trim().split('\n')[0];
+    return url || null;
+  } catch {
+    return null;
   }
-
-  const anonymous = await tryStream([...baseArgs, query]);
-  if (anonymous) return anonymous;
-  if (!cookiesPath) return null;
-  return tryStream([...baseArgs, '--cookies', cookiesPath, query]);
 }

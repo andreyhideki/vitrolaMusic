@@ -5,16 +5,10 @@ import { db } from './db.js';
 import { config } from './config.js';
 import { HttpError } from './http.js';
 
-/** Caminho fixo do arquivo de cookies. Nunca aceitamos caminho vindo do cliente:
- *  o yt-dlp lê E regrava o arquivo passado em --cookies. */
-export const COOKIES_FILE = path.join(config.dataDir, 'youtube-cookies.txt');
-
-// Corrige permissões de arquivos de cookies criados por versões anteriores (0644).
-try {
-  fs.chmodSync(COOKIES_FILE, 0o600);
-} catch {
-  // arquivo ainda não existe
-}
+// A opção "Cookies do YouTube" foi removida (os downloads anônimos bastam). Apaga o arquivo
+// de cookies e a configuração salvos por versões anteriores: eram credenciais da conta Google.
+void fsp.rm(path.join(config.dataDir, 'youtube-cookies.txt'), { force: true }).catch(() => {});
+db.prepare("DELETE FROM settings WHERE key = 'youtubeCookiesPath'").run();
 
 /** Resolve `mediaDir` (relativo a DATA_DIR) e garante que fique dentro de DATA_DIR. */
 function resolveMediaDir(dir: string): string | null {
@@ -31,7 +25,6 @@ export interface AppSettings {
   mediaDir: string;
   streamWithoutDownload: boolean;
   cleanupUnusedAfterDays: number;
-  youtubeCookiesPath: string;
   /** Duração do crossfade entre faixas, em segundos (0 = desativado). */
   crossfadeSeconds: number;
   /** Equaliza o volume entre faixas usando a loudness medida de cada uma. */
@@ -45,7 +38,6 @@ const DEFAULTS: AppSettings = {
   mediaDir: '',
   streamWithoutDownload: false,
   cleanupUnusedAfterDays: 0,
-  youtubeCookiesPath: '',
   crossfadeSeconds: 0,
   normalizeVolume: true,
 };
@@ -76,13 +68,12 @@ export function getSettings(): AppSettings {
     mediaDir: get('mediaDir') || DEFAULTS.mediaDir,
     streamWithoutDownload: boolOf(get('streamWithoutDownload'), DEFAULTS.streamWithoutDownload),
     cleanupUnusedAfterDays: numberOf(get('cleanupUnusedAfterDays'), DEFAULTS.cleanupUnusedAfterDays),
-    youtubeCookiesPath: get('youtubeCookiesPath') ? COOKIES_FILE : DEFAULTS.youtubeCookiesPath,
     crossfadeSeconds: Math.min(MAX_CROSSFADE_SECONDS, numberOf(get('crossfadeSeconds'), DEFAULTS.crossfadeSeconds)),
     normalizeVolume: boolOf(get('normalizeVolume'), DEFAULTS.normalizeVolume),
   };
 }
 
-export async function updateSettings(s: Partial<Omit<AppSettings, 'youtubeCookiesPath'>> & { youtubeCookiesContent?: string }): Promise<AppSettings> {
+export async function updateSettings(s: Partial<AppSettings>): Promise<AppSettings> {
   if (s.mediaDir !== undefined) {
     const dir = s.mediaDir.trim();
     const resolved = dir ? resolveMediaDir(dir) : null;
@@ -98,19 +89,6 @@ export async function updateSettings(s: Partial<Omit<AppSettings, 'youtubeCookie
     set('crossfadeSeconds', String(Math.min(MAX_CROSSFADE_SECONDS, Math.max(0, Math.round(s.crossfadeSeconds)))));
   }
   if (s.normalizeVolume !== undefined) set('normalizeVolume', s.normalizeVolume ? '1' : '0');
-
-  if (s.youtubeCookiesContent !== undefined) {
-    const content = s.youtubeCookiesContent.trim();
-    if (content) {
-      // 0600: o arquivo contém credenciais da conta Google.
-      await fsp.writeFile(COOKIES_FILE, content, { encoding: 'utf-8', mode: 0o600 });
-      await fsp.chmod(COOKIES_FILE, 0o600);
-      set('youtubeCookiesPath', COOKIES_FILE);
-    } else {
-      await fsp.rm(COOKIES_FILE, { force: true });
-      set('youtubeCookiesPath', '');
-    }
-  }
 
   return getSettings();
 }

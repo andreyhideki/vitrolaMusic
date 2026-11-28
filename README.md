@@ -127,12 +127,6 @@ Vale o mesmo para outros navegadores. O Firefox costuma pedir essa permissão na
 - **WSL2:** os comandos `make` usam sempre o Docker Desktop (`scripts/ensure-docker.sh`): se o daemon conectado não for ele, param o Docker Engine instalado dentro do WSL (pede `sudo`) e iniciam o Docker Desktop. O engine do WSL publica as portas só na VM do WSL, então o celular não alcança o frontend. Para usá-lo mesmo assim: `VITROLA_ALLOW_WSL_DOCKER=1 make up`.
 - **WSL2 + Docker Desktop:** o Docker Desktop já publica a porta no Windows (`0.0.0.0:5173`), não é preciso `portproxy`. Se o Firewall do Windows estiver ativo, libere a porta 5173 para a rede em uso. A Ethernet costuma ficar no perfil **Público**, que bloqueia conexões de entrada.
 
-### Cookies do YouTube (opcional)
-
-Se o seu IP/assinatura de rede estiver sendo bloqueada pelo YouTube, você pode colar o conteúdo do arquivo de cookies da sua conta Google nas configurações da aplicação. O backend salva em `./data/youtube-cookies.txt` e repassa ao `yt-dlp`.
-
-> ⚠️ **Atenção:** contas no experimento **SABR-only** do YouTube podem ficar sem formatos de áudio disponíveis quando usam cookies. Por isso o downloader tenta primeiro uma conexão anônima e só usa os cookies se essa tentativa falhar. Use cookies por sua conta e risco, respeitando os Termos de Serviço do Google.
-
 ### App Android (APK, sem PC)
 
 A pasta `mobile/` gera um APK que roda **tudo no celular**: a mesma interface, biblioteca, downloads, playlists e estatísticas, sem servidor nem rede local. Ele não copia o código: reaproveita `frontend/src` e `api/src` e troca só o que é específico do Node:
@@ -208,7 +202,7 @@ A versão do APK vem do `mobile/package.json`: `versionName` = `0.2.0` e `versio
 2. Ao importar uma faixa, um álbum ou uma playlist, a API cria os registros locais e enfileira os downloads. Uma playlist importada vira uma playlist do app; importar de novo a mesma só acrescenta as faixas que faltam.
 3. O download usa **fontes de áudio** (`api/src/services/downloader.ts`). A ordem de busca é:
    1. `localFolderProvider`: procura o arquivo na pasta `IMPORT_DIR` pelo nome (`Artista - Título.mp3`, por exemplo) e copia para `data/media`.
-   2. provedor externo (`yt-dlp`): se não encontrar localmente, busca a faixa em uma fonte externa de áudio, converte para MP3 e salva em `data/media`. Para contornar restrições SABR do YouTube, o `yt-dlp` usa `--extractor-args "youtube:player_client=android"` e tenta primeiro **sem cookies**; só usa os cookies configurados se a tentativa anônima falhar.
+   2. provedor externo (`yt-dlp`): se não encontrar localmente, busca a faixa em uma fonte externa de áudio, converte para MP3 e salva em `data/media`. Para contornar restrições SABR do YouTube, o `yt-dlp` usa `--extractor-args "youtube:player_client=android"`. Não usa cookies de conta Google (a opção foi removida: o acesso anônimo basta).
 4. Quando a faixa fica `ready`, o player toca via `/api/tracks/:id/stream`, com suporte a HTTP `Range`. No APK, o arquivo é servido direto do armazenamento do app, também com `Range` (seek e crossfade).
 5. Na importação, a API também guarda a lista de faixas do álbum no catálogo. A tela do álbum abre com essa cópia, sem consultar a internet (a cópia é atualizada em segundo plano a cada 7 dias).
 6. Logo depois do download, a API mede a loudness da faixa (EBU R128, filtro `loudnorm` do `ffmpeg`), usada na equalização de volume.
