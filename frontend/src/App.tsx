@@ -132,8 +132,6 @@ function AuthenticatedApp() {
   const view = useNav((s) => s.view);
   const screen = useScreenSize();
   const sidebarCollapsed = useSidebarCollapsed();
-  const drawerOpen = useUi((s) => s.drawerOpen);
-  const closeDrawer = useUi((s) => s.closeDrawer);
 
   useEffect(() => {
     useUi.getState().setScreen(screen);
@@ -142,23 +140,13 @@ function AuthenticatedApp() {
   // APK: abre o player do carro quando o Bluetooth do carro conecta.
   useEffect(() => startCarDetection(), []);
 
-  // No mobile, fecha a gaveta ao navegar.
-  useEffect(() => {
-    closeDrawer();
-  }, [view, closeDrawer]);
-
   if (!settingsLoaded) return null;
 
   return (
     <div
-      className={`app screen-${screen} ${sidebarCollapsed ? 'sidebar-collapsed' : ''} ${
-        drawerOpen ? 'drawer-open' : ''
-      }`}
+      className={`app screen-${screen} ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}
     >
       <Sidebar />
-      {screen === 'mobile' && drawerOpen && (
-        <div className="drawer-backdrop" onClick={closeDrawer} aria-hidden="true" />
-      )}
       <div className="main-area">
         <Header />
         <main>

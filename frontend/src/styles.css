@@ -1045,8 +1045,24 @@ input.range {
    Breakpoints (manter em sincronia com src/useMediaQuery.ts):
    mobile <= 640px, tablet 641–1024px, desktop > 1024px. */
 
-.menu-toggle { font-size: 16px; }
-.drawer-backdrop { display: none; }
+
+/* Tablet e celular: barra de ícones fixa na grade; expandida, o menu fica por cima da página. */
+.app.screen-tablet,
+.app.screen-tablet.sidebar-collapsed { grid-template-columns: 80px 1fr; }
+.app.screen-tablet .main-area,
+.app.screen-mobile .main-area { grid-column: 2; }
+.sidebar.rail .collapse-toggle { position: static; flex: none; align-self: center; }
+.sidebar.rail:not(.collapsed) .collapse-toggle { align-self: flex-end; }
+.sidebar.overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 240px;
+  max-width: 82vw;
+  z-index: 200;
+  box-shadow: 0 0 32px #000a;
+}
+.sidebar-backdrop { position: fixed; inset: 0; background: var(--overlay); z-index: 150; }
 
 /* Tablet: menu recolhido (só ícones). */
 @media (max-width: 1024px) {
@@ -1063,36 +1079,19 @@ input.range {
 @media (max-width: 640px) {
   :root { --player-h: 112px; }
 
+  /* Menu: barra estreita à esquerda, só com ícones. */
   .app,
-  .app.sidebar-collapsed { grid-template-columns: 1fr; }
-
-  .sidebar.drawer {
-    position: fixed;
-    top: 0;
-    left: 0;
-    bottom: 0;
-    height: auto;
-    max-height: none;
-    width: min(280px, 82vw);
-    z-index: 200;
-    transform: translateX(-100%);
-    visibility: hidden;
-    transition: transform 0.22s ease, visibility 0.22s;
-    box-shadow: 0 0 32px #000a;
+  .app.sidebar-collapsed { grid-template-columns: 56px 1fr; }
+  .sidebar.collapsed {
+    padding: max(12px, env(safe-area-inset-top)) 4px 12px max(4px, env(safe-area-inset-left));
+    gap: 12px;
   }
-  .sidebar.drawer.open { transform: none; visibility: visible; }
-  .sidebar.drawer .brand-logo { max-width: 120px; max-height: 120px; }
-  .sidebar nav button,
-  .sidebar .sidebar-footer button,
-  .sidebar .sidebar-footer a.buy-me-a-coffee { padding: 12px 8px; }
-
-  .drawer-backdrop {
-    display: block;
-    position: fixed;
-    inset: 0;
-    background: var(--overlay);
-    z-index: 150;
-  }
+  .sidebar.collapsed .brand-logo { max-width: 36px; max-height: 36px; }
+  .sidebar.collapsed nav { gap: 4px; }
+  .sidebar.collapsed nav button,
+  .sidebar.collapsed .sidebar-footer button,
+  .sidebar.collapsed .sidebar-footer a.buy-me-a-coffee { padding: 10px 0; width: 44px; justify-content: center; }
+  .sidebar .menu-icon { font-size: 20px; }
 
   .top-bar { padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
   .top-bar .nav-buttons button { width: 40px; height: 40px; }
