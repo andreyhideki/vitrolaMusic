@@ -1,4 +1,5 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
+import { PlaylistCover } from '../components/PlaylistCover';
 import { plural } from '../format';
 import { api, errorMessage, ExternalAlbum, ExternalPlaylist, ExternalTrack, SearchResponse, send, TrackDto } from '../api';
 import { useLibrary } from '../library';
@@ -261,7 +262,7 @@ export function SearchView() {
             {(result.local.playlists ?? []).length > 0 && <div className="cards">
               {(result.local.playlists ?? []).map((p) => (
                 <button key={p.id} className="card" onClick={() => go({ kind: 'playlist', id: p.id })}>
-                  <div className="card-placeholder">🎵</div>
+                  <PlaylistCover covers={p.covers} />
                   <div>{p.name}</div>
                   <div className="muted">{plural(p.trackCount, 'faixa', 'faixas')}</div>
                 </button>

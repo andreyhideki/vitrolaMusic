@@ -175,8 +175,46 @@ export function artistAlbums(artistId: number): AlbumDto[] {
   return (db.prepare(`${ALBUM_SELECT} WHERE al.artist_id = ? ORDER BY al.release_year DESC, al.id DESC`).all(artistId) as any[]).map(toAlbum);
 }
 
-export function artistPlaylists(artistId: number): { id: number; name: string; description: string | null; trackCount: number }[] {
-  return (db.prepare(`
+export interface PlaylistSummary {
+  id: number;
+  name: string;
+  description: string | null;
+  trackCount: number;
+  /** Até 4 capas de álbuns diferentes, na ordem das faixas (mosaico da playlist). */
+  covers: string[];
+}
+
+const PLAYLIST_COVERS = 4;
+
+/** Monta o resumo das playlists com as capas do mosaico (uma consulta para todas). */
+function withCovers(rows: any[]): PlaylistSummary[] {
+  const covers = new Map<number, string[]>();
+  if (rows.length > 0) {
+    const ids = rows.map((r) => Number(r.id));
+    const found = db.prepare(`
+      SELECT e.playlist_id AS pid, al.cover_url AS cover
+      FROM playlist_entries e
+      JOIN tracks t ON t.id = e.track_id
+      JOIN albums al ON al.id = t.album_id
+      WHERE e.playlist_id IN (${ids.map(() => '?').join(',')}) AND al.cover_url IS NOT NULL AND al.cover_url <> ''
+      ORDER BY e.playlist_id, e.position`).all(...ids) as { pid: number; cover: string }[];
+    for (const r of found) {
+      const list = covers.get(r.pid) ?? [];
+      if (list.length < PLAYLIST_COVERS && !list.includes(r.cover)) list.push(r.cover);
+      covers.set(r.pid, list);
+    }
+  }
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    description: r.description,
+    trackCount: r.track_count,
+    covers: covers.get(r.id) ?? [],
+  }));
+}
+
+export function artistPlaylists(artistId: number): PlaylistSummary[] {
+  return withCovers(db.prepare(`
     SELECT p.id, p.name, p.description,
       (SELECT COUNT(*) FROM playlist_entries e WHERE e.playlist_id = p.id) AS track_count
     FROM playlists p
@@ -185,8 +223,7 @@ export function artistPlaylists(artistId: number): { id: number; name: string; d
       JOIN tracks t ON t.id = pe.track_id
       WHERE pe.playlist_id = p.id AND t.artist_id = ?
     )
-    ORDER BY p.updated_at DESC, p.id DESC`).all(artistId) as any[])
-    .map((r) => ({ id: r.id, name: r.name, description: r.description, trackCount: r.track_count }));
+    ORDER BY p.updated_at DESC, p.id DESC`).all(artistId) as any[]);
 }
 
 export function searchLocal(q: string, limit = 20) {
@@ -198,14 +235,13 @@ export function searchLocal(q: string, limit = 20) {
       .all(like, like, limit) as any[]).map(toAlbum),
     artists: (db.prepare('SELECT id, name, image_url FROM artists WHERE name LIKE ? ORDER BY name LIMIT ?')
       .all(like, limit) as any[]).map(toArtist),
-    playlists: (db.prepare(`
+    playlists: withCovers(db.prepare(`
       SELECT p.id, p.name, p.description,
         (SELECT COUNT(*) FROM playlist_entries e WHERE e.playlist_id = p.id) AS track_count
       FROM playlists p
       WHERE p.name LIKE ? OR p.description LIKE ?
       ORDER BY p.name LIMIT ?`)
-      .all(like, like, limit) as any[])
-      .map((r) => ({ id: r.id, name: r.name, description: r.description, trackCount: r.track_count })),
+      .all(like, like, limit) as any[]),
   };
 }
 
@@ -451,11 +487,10 @@ function touchPlaylist(id: number): void {
 }
 
 export function listPlaylists() {
-  return (db.prepare(`
+  return withCovers(db.prepare(`
     SELECT p.id, p.name, p.description,
       (SELECT COUNT(*) FROM playlist_entries e WHERE e.playlist_id = p.id) AS track_count
-    FROM playlists p ORDER BY p.updated_at DESC, p.id DESC`).all() as any[])
-    .map((r) => ({ id: r.id, name: r.name, description: r.description, trackCount: r.track_count }));
+    FROM playlists p ORDER BY p.updated_at DESC, p.id DESC`).all() as any[]);
 }
 
 export function playlistExists(id: number): boolean {
