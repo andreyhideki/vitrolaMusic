@@ -23,7 +23,7 @@ export function Header() {
       <div className="top-actions">
         {/* No celular o 🚗 do player fica escondido (falta espaço): o atalho para o modo carro fica aqui. */}
         {isMobile && (
-          <button className="theme-toggle" onClick={showCar} aria-label="Abrir o player do carro" title="Modo carro">
+          <button className="theme-toggle" onClick={showCar} aria-label="Abrir o modo carro" title="Modo carro">
             🚗
           </button>
         )}

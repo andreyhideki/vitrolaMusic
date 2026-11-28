@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { plural } from '../format';
 import { api, AlbumDto, ArtistDto, errorMessage, PlaylistSummary } from '../api';
 import { useLibrary } from '../library';
 import { useNav } from '../nav';
@@ -83,7 +84,7 @@ export function ArtistView({ id }: { id: number }) {
             <button key={p.id} className="card" onClick={() => go({ kind: 'playlist', id: p.id })}>
               <div className="card-placeholder">🎵</div>
               <div>{p.name}</div>
-              <div className="muted">{p.trackCount} faixas</div>
+              <div className="muted">{plural(p.trackCount, 'faixa', 'faixas')}</div>
             </button>
           ))}
         </div>

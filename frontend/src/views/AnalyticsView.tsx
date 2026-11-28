@@ -143,19 +143,19 @@ export function AnalyticsView() {
           <div className="stat-cards">
             <div className="stat-card">
               <div className="stat-value">{data.totalPlays}</div>
-              <div className="muted">plays</div>
+              <div className="muted">reproduções</div>
             </div>
             <div className="stat-card">
               <div className="stat-value">{fmtTotalSeconds(data.totalSeconds)}</div>
-              <div className="muted">de áudio</div>
+              <div className="muted">de música ouvida</div>
             </div>
             <div className="stat-card">
               <div className="stat-value">{data.totalSkipped}</div>
-              <div className="muted">pulos</div>
+              <div className="muted">músicas puladas</div>
             </div>
           </div>
 
-          <h2>Plays ao longo do tempo</h2>
+          <h2>Reproduções ao longo do tempo</h2>
           <BarChart data={data.timeline} valueKey="plays" period={period} />
 
           <h2>Tempo ouvido ao longo do tempo</h2>

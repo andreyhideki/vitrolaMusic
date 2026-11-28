@@ -9,7 +9,7 @@ export class HttpError extends Error {
 
 export function parseId(raw: unknown): number {
   const n = Number(raw);
-  if (!Number.isInteger(n) || n <= 0) throw new HttpError(400, 'Id inválido');
+  if (!Number.isInteger(n) || n <= 0) throw new HttpError(400, 'ID inválido');
   return n;
 }
 

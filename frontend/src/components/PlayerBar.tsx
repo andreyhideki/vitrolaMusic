@@ -4,7 +4,7 @@ import { usePlayback } from '../player/playback';
 import { playerControls } from '../player/usePlayerAudio';
 import { useLibrary } from '../library';
 import { useNav } from '../nav';
-import { fmtBitrate, fmtTime } from '../format';
+import { fmtBitrate, fmtTime, REPEAT_LABEL } from '../format';
 import { AudioOutputButton } from './AudioOutputButton';
 import { useCarMode } from '../carMode';
 import { useUi } from '../ui';
@@ -90,8 +90,8 @@ export function PlayerBar() {
           <button
             className={`icon ${repeat !== 'off' ? 'active' : ''}`}
             onClick={() => playerControls.cycleRepeat()}
-            title={`Repetir: ${repeat}`}
-            aria-label="Repetir"
+            title={REPEAT_LABEL[repeat]}
+            aria-label={REPEAT_LABEL[repeat]}
           >
             {repeat === 'one' ? '1↻' : '↻'}
           </button>
@@ -117,7 +117,7 @@ export function PlayerBar() {
       <div className="volume">
         <AudioOutputButton />
         {carAvailable && (
-          <button className="icon car-open" onClick={showCar} title="Modo carro" aria-label="Abrir o player do carro">
+          <button className="icon car-open" onClick={showCar} title="Modo carro" aria-label="Abrir o modo carro">
             🚗
           </button>
         )}
@@ -132,7 +132,7 @@ export function PlayerBar() {
               setMuted(true);
             }
           }}
-          aria-label={muted ? 'Desmutar' : 'Mutar'}
+          aria-label={muted ? 'Ativar o som' : 'Silenciar'}
         >
           {muted || volume === 0 ? '🔇' : volume < 0.5 ? '🔉' : '🔊'}
         </button>

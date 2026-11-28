@@ -4,7 +4,7 @@ import { usePlayback } from '../player/playback';
 import { playerControls } from '../player/usePlayerAudio';
 import { useLibrary } from '../library';
 import { useCarMode } from '../carMode';
-import { fmtTime } from '../format';
+import { fmtTime, REPEAT_LABEL } from '../format';
 import { AudioOutputButton } from './AudioOutputButton';
 import { useBackHandler } from '../backButton';
 
@@ -70,7 +70,7 @@ export function CarPlayer() {
       className="car-player"
       role="dialog"
       aria-modal="true"
-      aria-label="Player do carro"
+      aria-label="Modo carro"
       style={color ? ({ '--car-bg': color } as CSSProperties) : undefined}
     >
       <div className="car-top">
@@ -140,7 +140,7 @@ export function CarPlayer() {
           <button
             className={`car-btn small ${repeat !== 'off' ? 'active' : ''}`}
             onClick={() => playerControls.cycleRepeat()}
-            aria-label={`Repetir: ${repeat}`}
+            aria-label={REPEAT_LABEL[repeat]}
           >
             {repeat === 'one' ? '1↻' : '↻'}
           </button>

@@ -3,7 +3,7 @@ import { api, AlbumDto, AlbumPreviewResponse, errorMessage, send, TrackDto } fro
 import { useLibrary } from '../library';
 import { useNav } from '../nav';
 import { playerControls } from '../player/usePlayerAudio';
-import { fmtBitrate, fmtDuration, STATUS_LABEL } from '../format';
+import { fmtBitrate, fmtDuration, STATUS_LABEL, plural } from '../format';
 import { usePlayerStore } from '../player/store';
 import { usePlayback } from '../player/playback';
 import { canPlayStatus, useStreaming } from '../streaming';
@@ -164,7 +164,7 @@ export function AlbumPreviewView({ catalogId, type = 'album' }: { catalogId: str
           <div>
             {isPlaylist && album.artistName ? 'por ' : ''}
             {album.artistName}
-            {album.releaseYear ? ` · ${album.releaseYear}` : ''} · {tracks.length} faixas
+            {album.releaseYear ? ` · ${album.releaseYear}` : ''} · {plural(tracks.length, 'faixa', 'faixas')}
           </div>
         </div>
       </div>
