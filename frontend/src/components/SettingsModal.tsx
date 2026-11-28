@@ -8,6 +8,7 @@ import { useCarMode } from '../carMode';
 import { platform } from '../platform';
 import { HOME_LIMIT_MAX, useHomePrefs } from '../homePrefs';
 import { useStreaming } from '../streaming';
+import { Switch } from './Switch';
 import { useBackHandler } from '../backButton';
 import { APP_VERSION, AppVersion, fetchServerVersion, forceUpdate, formatVersion, sameVersion } from '../version';
 
@@ -22,10 +23,16 @@ const QUALITY_OPTIONS: { value: AppSettings['audioQuality']; label: string }[] =
   { value: 'high', label: 'Alta' },
 ];
 
-const CLEANUP_OPTIONS: { value: number; label: string }[] = [
-  { value: 0, label: 'Não limpar' },
-  { value: 180, label: '180 dias' },
-];
+/** Prazo máximo da limpeza automática (1 ano); o slider anda de 5 em 5 dias. */
+const CLEANUP_MAX_DAYS = 365;
+
+function cleanupLabel(days: number): string {
+  if (days <= 0) return 'Não apagar';
+  if (days >= CLEANUP_MAX_DAYS) return '1 ano';
+  if (days < 30) return `${days} dias`;
+  const months = Math.round(days / 30);
+  return `${days} dias (~${months} ${months === 1 ? 'mês' : 'meses'})`;
+}
 
 export function SettingsModal({ open, onClose }: Props) {
   const homeLimit = useHomePrefs((s) => s.limit);
@@ -110,14 +117,12 @@ export function SettingsModal({ open, onClose }: Props) {
           </div>
 
           <div className="form-group">
-            <label className="toggle">
-              <input
-                type="checkbox"
-                checked={settings.streamWithoutDownload}
-                onChange={(e) => setSettings({ ...settings, streamWithoutDownload: e.target.checked })}
-              />
-              <span>Tocar músicas que ainda não foram baixadas (streaming)</span>
-            </label>
+            <Switch
+              checked={settings.streamWithoutDownload}
+              onChange={(v) => setSettings({ ...settings, streamWithoutDownload: v })}
+            >
+              Tocar músicas que ainda não foram baixadas (streaming)
+            </Switch>
             <p className="hint">
               Libera o ▶ das músicas importadas que ainda estão baixando ou falharam: elas tocam direto da
               internet, sem esperar o download. Usa mais dados móveis.
@@ -166,14 +171,12 @@ export function SettingsModal({ open, onClose }: Props) {
           </div>
 
           <div className="form-group">
-            <label className="toggle">
-              <input
-                type="checkbox"
-                checked={settings.normalizeVolume}
-                onChange={(e) => setSettings({ ...settings, normalizeVolume: e.target.checked })}
-              />
-              <span>Equalizar o volume entre as músicas</span>
-            </label>
+            <Switch
+              checked={settings.normalizeVolume}
+              onChange={(v) => setSettings({ ...settings, normalizeVolume: v })}
+            >
+              Equalizar o volume entre as músicas
+            </Switch>
             <p className="hint">
               Ajusta o volume de cada música pela intensidade medida dela, para que todas toquem num nível
               parecido. Músicas muito altas ficam mais baixas, então talvez seja preciso subir o volume geral.
@@ -182,10 +185,9 @@ export function SettingsModal({ open, onClose }: Props) {
 
           {platform.car && (
             <div className="form-group">
-              <label className="toggle">
-                <input type="checkbox" checked={carAuto} onChange={(e) => void setCarAuto(e.target.checked)} />
-                <span>Abrir o modo carro ao conectar no Bluetooth do carro</span>
-              </label>
+              <Switch checked={carAuto} onChange={(v) => void setCarAuto(v)}>
+                Abrir o modo carro ao conectar no Bluetooth do carro
+              </Switch>
               <p className="hint">
                 Mostra a capa em tela cheia e botões grandes quando o celular conecta no som do carro, e volta ao
                 normal quando desconecta. Para reconhecer o carro, o Android pede a permissão "Dispositivos próximos".
@@ -196,20 +198,23 @@ export function SettingsModal({ open, onClose }: Props) {
           )}
 
           <div className="form-group">
-            <label>Apagar músicas não tocadas após</label>
-            <select
-              value={settings.cleanupUnusedAfterDays}
-              onChange={(e) =>
-                setSettings({ ...settings, cleanupUnusedAfterDays: Number(e.target.value) })
-              }
-            >
-              {CLEANUP_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-            <p className="hint">Músicas baixadas que não forem tocadas nesse prazo são apagadas automaticamente para liberar espaço.</p>
+            <label htmlFor="cleanup-days">
+              Apagar músicas não tocadas após: <strong>{cleanupLabel(settings.cleanupUnusedAfterDays)}</strong>
+            </label>
+            <input
+              id="cleanup-days"
+              type="range"
+              className="range"
+              min={0}
+              max={CLEANUP_MAX_DAYS}
+              step={5}
+              value={Math.min(CLEANUP_MAX_DAYS, settings.cleanupUnusedAfterDays)}
+              onChange={(e) => setSettings({ ...settings, cleanupUnusedAfterDays: Number(e.target.value) })}
+            />
+            <p className="hint">
+              Músicas baixadas que não forem tocadas nesse prazo são apagadas automaticamente para liberar espaço.
+              Use 0 para nunca apagar.
+            </p>
           </div>
 
           {/* No APK os arquivos ficam na pasta privada do app: não há o que escolher. */}
