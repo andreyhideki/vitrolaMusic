@@ -1187,7 +1187,7 @@ input.range {
   gap: 10px;
   user-select: none;
 }
-.car-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.car-top { position: relative; z-index: 2; flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .car-badge { font-weight: 600; color: #bbb; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .car-top-actions { display: flex; align-items: center; gap: 8px; }
 .car-top-actions .icon,
@@ -1216,6 +1216,7 @@ input.range {
 .car-main {
   flex: 1;
   min-height: 0;
+  overflow: hidden;
   display: flex;
   align-items: center;
   gap: clamp(16px, 4vmin, 36px);
@@ -1289,7 +1290,7 @@ input.range {
 /* Celular em pé no suporte: capa grande em cima, texto embaixo. */
 @media (orientation: portrait) {
   .car-main { flex-direction: column; justify-content: center; text-align: center; }
-  .car-cover { height: auto; width: min(100%, 46vh); max-height: none; }
+  .car-cover { height: auto; width: min(100%, 40vh); max-height: none; }
   .car-info { flex: 0 0 auto; width: 100%; }
 }
 
