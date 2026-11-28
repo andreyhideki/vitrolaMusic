@@ -1041,6 +1041,31 @@ input.range {
 
 .filter-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
 .filter-bar .muted { font-size: 14px; }
+/* Linha de filtros (Início). No computador quebra linha normalmente; em tela pequena
+   (celular/tablet, mesmo breakpoint do menu de ícones) fica numa linha só e rola para o
+   lado, e a rolagem só aparece quando os chips passam da largura da tela (overflow-x: auto). */
+.filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.filter-row > *, .filter-row .badge { flex: none; white-space: nowrap; }
+@media (max-width: 1024px) {
+  .filter-row {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+  }
+  .filter-row::-webkit-scrollbar { display: none; }
+}
+.filter-row .muted { font-size: 14px; }
+.filter-row .layout-toggle { margin-left: 8px; padding-left: 12px; border-left: 1px solid var(--border); }
+.filter-row + :not(.filter-row) { margin-top: 4px; }
+
 /* Grade/Lista dos álbuns e playlists da Início. */
 .layout-toggle { display: flex; gap: 4px; }
 .media-list { list-style: none; margin: 0 0 24px; padding: 0; display: flex; flex-direction: column; gap: 2px; }

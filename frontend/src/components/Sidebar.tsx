@@ -117,6 +117,8 @@ export function Sidebar() {
 const SWIPE_MIN = 50;
 /** Área (px a partir da esquerda) onde o deslize para a direita pode começar: a barra de ícones e um pouco além. */
 const SWIPE_EDGE = 96;
+/** Elementos com arrasto horizontal próprio: não abrem o menu. */
+const HORIZONTAL_SCROLLERS = '.filter-row, .search-filters, .album-carousel, input[type="range"], .progress, .car-progress-bar';
 
 /**
  * Tablet/celular: deslizar o dedo para a direita a partir da barra de ícones abre o menu
@@ -133,6 +135,8 @@ function useSwipeToggle(enabled: boolean, expanded: boolean) {
       // Modo carro ou modal na tela: o gesto é deles.
       if (document.querySelector('.car-player, .modal-overlay')) return (start = null);
       const t = e.touches[0];
+      // Começou numa área que rola para o lado (filtros, carrossel, sliders): o arrasto é dela.
+      if (!expanded && (e.target as Element | null)?.closest?.(HORIZONTAL_SCROLLERS)) return (start = null);
       // Fechado: só a partir da barra/borda esquerda (não briga com carrosséis e sliders da página).
       start = expanded || t.clientX <= SWIPE_EDGE ? { x: t.clientX, y: t.clientY } : null;
     };

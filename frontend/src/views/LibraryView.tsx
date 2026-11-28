@@ -266,7 +266,8 @@ export function LibraryView() {
 
       {error && <p className="error">{error}</p>}
 
-      <div className="filter-bar">
+      {/* Cada filtro numa linha só, com rolagem horizontal (no celular os chips não quebram linha). */}
+      <div className="filter-row" role="group" aria-label="Filtrar por gênero">
         <span className="muted">Gêneros:</span>
         <button className={`badge ${genre === '' ? 'active' : ''}`} onClick={() => setGenre('')}>
           Todos
@@ -280,9 +281,9 @@ export function LibraryView() {
             {g.name}
           </button>
         ))}
-        <span className="muted" style={{ marginLeft: 'auto' }}>
-          Visualização:
-        </span>
+      </div>
+      <div className="filter-row" role="group" aria-label="Visualização">
+        <span className="muted">Visualização:</span>
         {VIEW_OPTIONS.map((o) => (
           <button key={o.id} className={`badge ${view === o.id ? 'active' : ''}`} onClick={() => setView(o.id)}>
             {o.label}
