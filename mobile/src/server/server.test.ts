@@ -147,11 +147,11 @@ describe('API local do APK', () => {
     expect((await call('/api/nao-existe')).body).toEqual({ error: 'Rota não encontrada' });
   });
 
-  it('salva configurações e cookies no arquivo fixo', async () => {
+  it('salva configurações e ignora cookies (opção removida)', async () => {
     const saved = await call('/api/settings', { method: 'POST', body: { crossfadeSeconds: 5, youtubeCookiesContent: 'cookie' } });
     expect(saved.body.crossfadeSeconds).toBe(5);
-    expect(saved.body.youtubeCookiesPath).toBe('/app/files/vitrola/youtube-cookies.txt');
-    expect(files.get('/app/files/vitrola/youtube-cookies.txt')).toBe('cookie');
+    expect(saved.body).not.toHaveProperty('youtubeCookiesPath');
+    expect(files.has('/app/files/vitrola/youtube-cookies.txt')).toBe(false);
   });
 
   it('importa um álbum, baixa pelo yt-dlp nativo e mede bitrate/loudness', async () => {

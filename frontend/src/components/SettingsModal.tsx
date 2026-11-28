@@ -39,16 +39,12 @@ export function SettingsModal({ open, onClose }: Props) {
     mediaDir: '',
     streamWithoutDownload: false,
     cleanupUnusedAfterDays: 0,
-    youtubeCookiesPath: '',
     crossfadeSeconds: 0,
     normalizeVolume: true,
   });
-  const [showCookiesHelp, setShowCookiesHelp] = useState(false);
-  const [cookiesText, setCookiesText] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const folderInputRef = useRef<HTMLInputElement>(null);
-  const cookiesFileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -67,18 +63,11 @@ export function SettingsModal({ open, onClose }: Props) {
     setLoading(true);
     setError('');
     try {
-      // Só envia cookies quando o usuário colou/carregou algo: string vazia remove
-      // os cookies no backend, e isso tem botão próprio (removeCookies).
-      const { youtubeCookiesPath: _ignored, ...rest } = settings;
-      const s = await send<AppSettings>('POST', '/settings', {
-        ...rest,
-        ...(cookiesText.trim() ? { youtubeCookiesContent: cookiesText } : {}),
-      });
+      const s = await send<AppSettings>('POST', '/settings', settings);
       setSettings(s);
       // Vale na hora: player (crossfade, volume) e botões ▶ das faixas não baixadas (streaming).
       playerControls.configure({ crossfadeSeconds: s.crossfadeSeconds, normalizeVolume: s.normalizeVolume });
       useStreaming.getState().setEnabled(s.streamWithoutDownload);
-      setCookiesText('');
       // Salvou: fecha o modal e confirma com um aviso (em caso de erro ele fica aberto).
       useNotice.getState().show('Configurações salvas', 'success');
       onClose();
@@ -96,33 +85,6 @@ export function SettingsModal({ open, onClose }: Props) {
     const folderName = relative.split('/')[0];
     if (folderName) {
       setSettings((prev) => ({ ...prev, mediaDir: folderName }));
-    }
-  }
-
-  /** Carrega o conteúdo do cookies.txt exportado direto no campo de texto. */
-  async function handleCookiesFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    if (file.size > 1024 * 1024) {
-      setError('Arquivo de cookies muito grande (máx. 1 MB)');
-      return;
-    }
-    setError('');
-    setCookiesText(await file.text());
-  }
-
-  async function removeCookies() {
-    setLoading(true);
-    setError('');
-    try {
-      const s = await send<AppSettings>('POST', '/settings', { youtubeCookiesContent: '' });
-      setSettings(s);
-      setCookiesText('');
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setLoading(false);
     }
   }
 
@@ -273,91 +235,6 @@ export function SettingsModal({ open, onClose }: Props) {
                 onChange={handleFolderSelect}
               />
             </div>
-          </div>
-
-          <div className="form-group">
-            <label>Cookies do YouTube (opcional)</label>
-            <textarea
-              rows={5}
-              value={cookiesText}
-              onChange={(e) => setCookiesText(e.target.value)}
-              placeholder={"Passo a passo:\n" +
-                "1) Faça login no YouTube no navegador.\n" +
-                "2) Instale a extensão 'Get cookies.txt' e exporte os cookies de youtube.com.\n" +
-                "3) Abra o arquivo .txt, copie todo o conteúdo e cole aqui.\n" +
-                "O Vitrola salvará automaticamente o arquivo no container."}
-            />
-            <div className="folder-input">
-              <button type="button" className="small" onClick={() => cookiesFileInputRef.current?.click()}>
-                Carregar arquivo .txt
-              </button>
-              {settings.youtubeCookiesPath && (
-                <button type="button" className="small danger" onClick={removeCookies} disabled={loading}>
-                  Remover cookies
-                </button>
-              )}
-              <input
-                ref={cookiesFileInputRef}
-                type="file"
-                accept=".txt,text/plain"
-                style={{ display: 'none' }}
-                onChange={handleCookiesFileSelect}
-              />
-            </div>
-            {settings.youtubeCookiesPath && cookiesText === '' && (
-              <p className="success">Cookies configurados.</p>
-            )}
-            <p className="hint">
-              Cole o conteúdo completo do arquivo de cookies exportado do navegador. O Vitrola salva
-              automaticamente o arquivo no container e o utiliza nos downloads.
-            </p>
-            <button
-              type="button"
-              className="small"
-              onClick={() => setShowCookiesHelp((v) => !v)}
-            >
-              {showCookiesHelp ? 'Ocultar instruções' : 'Como obter o arquivo de cookies'}
-            </button>
-            {showCookiesHelp && (
-              <div className="hint-box">
-                <ol>
-                  <li>Abra o YouTube no navegador e faça login na conta desejada.</li>
-                  <li>
-                    Instale uma extensão de exportação de cookies. Recomendadas:
-                    <ul>
-                      <li>
-                        <strong>Chrome/Edge:</strong> <em>Get cookies.txt</em> (ou <em>cookies.txt</em>).
-                      </li>
-                      <li>
-                        <strong>Firefox:</strong> <em>cookies.txt</em>.
-                      </li>
-                    </ul>
-                  </li>
-                  <li>
-                    Com a aba do YouTube aberta e logada, clique no ícone da extensão e escolha exportar
-                    os cookies do domínio <code>youtube.com</code>.
-                  </li>
-                  <li>
-                    Salve o arquivo como <code>youtube-cookies.txt</code>. O conteúdo deve conter linhas
-                    começando com <code>youtube.com</code> e campos como <code>SID</code>, <code>SSID</code>,{' '}
-                    <code>APISID</code>, <code>SAPISID</code> e <code>LOGIN_INFO</code>.
-                  </li>
-                  <li>
-                    Abra o arquivo de texto exportado, selecione todo o conteúdo (<kbd>Ctrl+A</kbd> /{' '}
-                    <kbd>Cmd+A</kbd>) e copie (<kbd>Ctrl+C</kbd> / <kbd>Cmd+C</kbd>).
-                  </li>
-                  <li>
-                    Cole o conteúdo no campo <strong>Cookies do YouTube</strong> acima e clique em{' '}
-                    <strong>Salvar</strong>. O Vitrola grava o arquivo automaticamente no container.
-                  </li>
-                </ol>
-                <div className="warning-box">
-                  <strong>Atenção:</strong> usar cookies de uma conta Google pode, em teoria, resultar em
-                  advertências, limitações temporárias ou até bloqueio da conta pelo YouTube, especialmente
-                  se houver muitos downloads automatizados. Use por sua conta e risco.
-                </div>
-              </div>
-            )}
           </div>
 
           <div className="form-group">

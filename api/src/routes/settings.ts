@@ -9,7 +9,7 @@ settingsRouter.get('/', (_req, res) => {
 
 settingsRouter.post('/', async (req, res) => {
   const {
-    audioQuality, mediaDir, streamWithoutDownload, cleanupUnusedAfterDays, youtubeCookiesContent,
+    audioQuality, mediaDir, streamWithoutDownload, cleanupUnusedAfterDays,
     crossfadeSeconds, normalizeVolume,
   } = req.body ?? {};
   const updates: Partial<{
@@ -17,7 +17,6 @@ settingsRouter.post('/', async (req, res) => {
     mediaDir: string;
     streamWithoutDownload: boolean;
     cleanupUnusedAfterDays: number;
-    youtubeCookiesContent: string;
     crossfadeSeconds: number;
     normalizeVolume: boolean;
   }> = {};
@@ -38,9 +37,6 @@ settingsRouter.post('/', async (req, res) => {
   }
   if (typeof normalizeVolume === 'boolean') {
     updates.normalizeVolume = normalizeVolume;
-  }
-  if (typeof youtubeCookiesContent === 'string') {
-    updates.youtubeCookiesContent = youtubeCookiesContent;
   }
   res.json(await updateSettings(updates));
 });

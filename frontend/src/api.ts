@@ -54,7 +54,6 @@ export interface AppSettings {
   mediaDir: string;
   streamWithoutDownload: boolean;
   cleanupUnusedAfterDays: number;
-  youtubeCookiesPath: string;
   crossfadeSeconds: number;
   normalizeVolume: boolean;
 }
