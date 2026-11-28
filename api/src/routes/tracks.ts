@@ -98,7 +98,7 @@ tracksRouter.get('/:id/stream-url', async (req, res) => {
   const id = parseId(req.params.id);
   const track = repo.getTrack(id);
   if (!track) throw new HttpError(404, 'Faixa não encontrada');
-  if (activeStreams >= MAX_CONCURRENT_STREAMS) throw new HttpError(429, 'Muitos streams simultâneos, tente novamente');
+  if (activeStreams >= MAX_CONCURRENT_STREAMS) throw new HttpError(429, 'Muitas músicas tocando por streaming ao mesmo tempo. Tente de novo em instantes.');
 
   activeStreams++;
   let released = false;
@@ -112,7 +112,7 @@ tracksRouter.get('/:id/stream-url', async (req, res) => {
 
   try {
     const url = await getStreamUrl({ id, title: track.title, artistName: track.artistName });
-    if (!url) throw new HttpError(502, 'Não foi possível obter o stream da fonte externa');
+    if (!url) throw new HttpError(502, 'Não foi possível tocar esta música por streaming');
 
     const abort = new AbortController();
     res.on('close', () => abort.abort());
@@ -121,9 +121,9 @@ tracksRouter.get('/:id/stream-url', async (req, res) => {
     try {
       upstream = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: abort.signal });
     } catch {
-      throw new HttpError(502, 'Não foi possível reproduzir o stream da fonte externa');
+      throw new HttpError(502, 'Não foi possível tocar esta música por streaming');
     }
-    if (!upstream.ok || !upstream.body) throw new HttpError(502, 'Não foi possível reproduzir o stream da fonte externa');
+    if (!upstream.ok || !upstream.body) throw new HttpError(502, 'Não foi possível tocar esta música por streaming');
 
     // Só repassa tipos de áudio; qualquer outra coisa vira audio/mpeg.
     const type = upstream.headers.get('content-type') ?? '';
@@ -145,7 +145,7 @@ tracksRouter.get('/:id/stream', async (req, res) => {
   const id = parseId(req.params.id);
   const file = repo.getTrackFile(id);
   if (!file || file.download_status !== 'ready' || !file.file_path) {
-    throw new HttpError(409, 'Faixa ainda não disponível');
+    throw new HttpError(409, 'Esta música ainda não foi baixada');
   }
 
   const filePath = resolveTrackFile(file.file_path);

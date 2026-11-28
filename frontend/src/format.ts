@@ -17,6 +17,18 @@ export const STATUS_LABEL: Record<DownloadStatus, string> = {
   failed: 'Falhou',
 };
 
+/** "1 faixa", "3 faixas": número com a palavra no singular ou no plural. */
+export function plural(n: number, singular: string, pluralWord: string): string {
+  return `${n} ${n === 1 ? singular : pluralWord}`;
+}
+
+/** Nome do modo de repetição do player, para dicas e leitores de tela. */
+export const REPEAT_LABEL: Record<'off' | 'all' | 'one', string> = {
+  off: 'Repetir: desligado',
+  all: 'Repetir: todas',
+  one: 'Repetir: só esta música',
+};
+
 export function fmtBitrate(kbps: number | null): string {
   if (!kbps || kbps <= 0) return '';
   return `${kbps} kbps`;

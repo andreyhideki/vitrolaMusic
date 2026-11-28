@@ -8,7 +8,7 @@ import { usePlayerStore } from '../player/store';
 import { usePlayback } from '../player/playback';
 import { TrackList } from '../components/TrackList';
 import { AlbumCarousel } from '../components/AlbumCarousel';
-import { fmtBytes } from '../format';
+import { fmtBytes, plural } from '../format';
 import { takeLimit, useHomePrefs } from '../homePrefs';
 import { AlbumList, HomeLayout, loadHomeLayout, PlaylistList, saveHomeLayout } from '../components/MediaList';
 
@@ -129,8 +129,8 @@ export function LibraryView() {
       const n = trackIds.length;
       setConfirm({
         open: true,
-        title: 'Excluir faixas',
-        message: `Excluir ${n} faixa${n !== 1 ? 's' : ''}? Os arquivos também são apagados do disco.`,
+        title: 'Excluir músicas',
+        message: `Excluir ${plural(n, 'música', 'músicas')}? Os arquivos também são apagados do aparelho.`,
         onConfirm: async () => {
           setConfirm(null);
           try {
@@ -156,7 +156,7 @@ export function LibraryView() {
     setConfirm({
       open: true,
       title: 'Excluir álbum',
-      message: `Excluir o álbum "${a.title}"? Todas as faixas serão removidas.`,
+      message: `Excluir o álbum "${a.title}"? Todas as faixas dele são apagadas do aparelho.`,
       onConfirm: async () => {
         setConfirm(null);
         await deleteAlbum(a.id);
@@ -191,7 +191,7 @@ export function LibraryView() {
           <button key={p.id} className="card" onClick={() => go({ kind: 'playlist', id: p.id })}>
             <div className="card-placeholder">🎵</div>
             <div>{p.name}</div>
-            <div className="muted">{p.trackCount} faixas</div>
+            <div className="muted">{plural(p.trackCount, 'faixa', 'faixas')}</div>
           </button>
         ))}
       </div>
@@ -217,7 +217,7 @@ export function LibraryView() {
     setPendingTrack(t);
     setConfirm({
       open: true,
-      title: 'Excluir faixa',
+      title: 'Excluir música',
       message: `Excluir "${t.title}"?`,
       onConfirm: async () => {
         setConfirm(null);
@@ -235,14 +235,14 @@ export function LibraryView() {
           <h1>{greeting()}</h1>
           <p className="muted">
             {library
-              ? `${library.albums.length} álbuns · ${library.tracks.length} faixas${
-                  playlists.length > 0 ? ` · ${playlists.length} playlists` : ''
+              ? `${plural(library.albums.length, 'álbum', 'álbuns')} · ${plural(library.tracks.length, 'música', 'músicas')}${
+                  playlists.length > 0 ? ` · ${plural(playlists.length, 'playlist', 'playlists')}` : ''
                 }`
               : 'Carregando…'}
             {usage && (
               <>
                 <br />
-                {fmtBytes(usage.bytes)} usados ({usage.trackCount} faixas baixadas)
+                {fmtBytes(usage.bytes)} usados ({plural(usage.trackCount, 'música baixada', 'músicas baixadas')})
               </>
             )}
           </p>
@@ -371,7 +371,7 @@ export function LibraryView() {
                     <button className="card-content" onClick={() => go({ kind: 'album', id: a.id })}>
                       <div>{a.title}</div>
                       <div className="muted">{a.artistName}</div>
-                      <div className="muted">{ids.length} faixa{ids.length !== 1 ? 's' : ''}</div>
+                      <div className="muted">{plural(ids.length, 'faixa', 'faixas')}</div>
                     </button>
                   </div>
                 );
@@ -410,9 +410,9 @@ export function LibraryView() {
             />
           )}
 
-          <SectionHeader title="Faixas" action={seeAll(allTracks.length, 'tracks')} />
+          <SectionHeader title="Músicas" action={seeAll(allTracks.length, 'tracks')} />
           {library && allTracks.length === 0 ? (
-            <p className="muted">Nenhuma faixa baixada ainda. Use a busca para importar.</p>
+            <p className="muted">Nenhuma música ainda. Use a busca para importar.</p>
           ) : (
             library && (
               <TrackList

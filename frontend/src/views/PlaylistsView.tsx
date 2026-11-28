@@ -1,4 +1,5 @@
 import { FormEvent, useEffect, useState } from 'react';
+import { plural } from '../format';
 import { api, errorMessage, PlaylistDetail, PlaylistSummary, send } from '../api';
 import { useNav } from '../nav';
 
@@ -39,7 +40,7 @@ export function PlaylistsView() {
       {items.map((p) => (
         <button key={p.id} className="playlist-item" onClick={() => go({ kind: 'playlist', id: p.id })}>
           <span>{p.name}</span>
-          <span className="muted">{p.trackCount} faixas</span>
+          <span className="muted">{plural(p.trackCount, 'faixa', 'faixas')}</span>
         </button>
       ))}
     </section>

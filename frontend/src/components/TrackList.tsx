@@ -165,7 +165,7 @@ export function TrackList({ tracks, showAlbum = false, onDelete, onDeleteMany }:
                 Tocar a seguir
               </button>
               <button disabled={!ready} onClick={() => playerControls.addToQueue(String(t.id))}>
-                Na fila
+                Adicionar à fila
               </button>
               <select
                 value=""
@@ -175,7 +175,7 @@ export function TrackList({ tracks, showAlbum = false, onDelete, onDeleteMany }:
                   if (pid) addToPlaylist(pid, t.id);
                 }}
               >
-                <option value="">+ Playlist</option>
+                <option value="">Adicionar à playlist</option>
                 {playlists.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}

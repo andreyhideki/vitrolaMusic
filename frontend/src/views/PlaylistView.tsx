@@ -7,7 +7,7 @@ import { ConfirmModal } from '../components/ConfirmModal';
 import { useLibrary } from '../library';
 import { useNav } from '../nav';
 import { playerControls } from '../player/usePlayerAudio';
-import { fmtBitrate, fmtDuration, STATUS_LABEL } from '../format';
+import { fmtBitrate, fmtDuration, STATUS_LABEL, plural } from '../format';
 import { usePlayerStore } from '../player/store';
 import { usePlayback } from '../player/playback';
 import { canPlayStatus, useStreaming } from '../streaming';
@@ -170,7 +170,7 @@ export function PlaylistView({ id }: { id: number }) {
         <div>
           <div className="muted">Playlist</div>
           <h1>{detail.name}</h1>
-          <div>{entries.length} faixas</div>
+          <div>{plural(entries.length, 'faixa', 'faixas')}</div>
         </div>
       </div>
 
@@ -186,7 +186,7 @@ export function PlaylistView({ id }: { id: number }) {
 
       {error && <p className="error">{error}</p>}
 
-      {entries.length === 0 && <p className="muted">Adicione faixas pela busca abaixo ou pela tela do álbum.</p>}
+      {entries.length === 0 && <p className="muted">Adicione músicas pela busca abaixo ou pela tela do álbum.</p>}
 
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
       <SortableContext items={entries.map((e) => e.entryId)} strategy={verticalListSortingStrategy}>
@@ -271,8 +271,8 @@ export function PlaylistView({ id }: { id: number }) {
         title="Excluir playlist"
         message={
           deleteTracks
-            ? `Excluir esta playlist e apagar as ${entries.length} faixas dela? As faixas saem também da biblioteca, do disco e de outras playlists.`
-            : 'Excluir esta playlist? As faixas continuam na biblioteca.'
+            ? `Excluir esta playlist e apagar ${entries.length === 1 ? 'a música dela' : `as ${entries.length} músicas dela`}? Elas saem também da biblioteca, do aparelho e de outras playlists.`
+            : 'Excluir esta playlist? As músicas continuam na biblioteca.'
         }
         confirmText="Excluir"
         cancelText="Cancelar"

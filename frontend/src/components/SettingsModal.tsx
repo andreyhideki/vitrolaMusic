@@ -184,19 +184,19 @@ export function SettingsModal({ open, onClose }: Props) {
             <div className="form-group">
               <label className="toggle">
                 <input type="checkbox" checked={carAuto} onChange={(e) => void setCarAuto(e.target.checked)} />
-                <span>Abrir o player do carro ao conectar no Bluetooth do carro</span>
+                <span>Abrir o modo carro ao conectar no Bluetooth do carro</span>
               </label>
               <p className="hint">
                 Mostra a capa em tela cheia e botões grandes quando o celular conecta no som do carro, e volta ao
-                normal quando desconecta. O Android pede a permissão "Dispositivos próximos" para reconhecer o carro.
+                normal quando desconecta. Para reconhecer o carro, o Android pede a permissão "Dispositivos próximos".
                 {carAuto && !carPermission && ' Permissão ainda não concedida: libere em Informações do app → Permissões.'}
-                {' '}O botão 🚗 do player abre o modo carro a qualquer momento.
+                {' '}O botão 🚗 abre o modo carro a qualquer momento.
               </p>
             </div>
           )}
 
           <div className="form-group">
-            <label>Limpar faixas não tocadas após</label>
+            <label>Apagar músicas não tocadas após</label>
             <select
               value={settings.cleanupUnusedAfterDays}
               onChange={(e) =>
@@ -209,17 +209,19 @@ export function SettingsModal({ open, onClose }: Props) {
                 </option>
               ))}
             </select>
-            <p className="hint">Faixas baixadas que não forem reproduzidas nesse prazo serão removidas automaticamente.</p>
+            <p className="hint">Músicas baixadas que não forem tocadas nesse prazo são apagadas automaticamente para liberar espaço.</p>
           </div>
 
+          {/* No APK os arquivos ficam na pasta privada do app: não há o que escolher. */}
+          {!platform.nativeApp && (
           <div className="form-group">
-            <label>Pasta dos arquivos MP3</label>
+            <label>Pasta das músicas baixadas</label>
             <div className="folder-input">
               <input
                 type="text"
                 value={settings.mediaDir}
                 onChange={(e) => setSettings({ ...settings, mediaDir: e.target.value })}
-                placeholder="Padrão: media (relativo à pasta data/)"
+                placeholder="Padrão: media (dentro da pasta data/)"
               />
               <button
                 type="button"
@@ -236,23 +238,27 @@ export function SettingsModal({ open, onClose }: Props) {
               />
             </div>
           </div>
+          )}
 
-          <div className="form-group">
-            <label>Acesso</label>
-            <p className="hint">
-              Para usar no celular, defina <code>VITROLA_BIND=0.0.0.0</code> no arquivo <code>.env</code> da
-              raiz, rode <code>make up</code> e abra <code>http://IP-deste-computador:5173</code>. O token é
-              exibido com <code>make token</code>. No Android, permita <strong>Dispositivos próximos / Rede
-              local</strong> nas permissões do navegador; sem isso aparece <code>ERR_TOO_MANY_RETRIES</code>.
-            </p>
-            {authDisabled ? (
-              <p className="error">Autenticação desativada (AUTH_DISABLED=true). Use só para testes.</p>
-            ) : (
-              <button type="button" className="small danger" onClick={() => useAuth.getState().logout()}>
-                Sair deste aparelho
-              </button>
-            )}
-          </div>
+          {/* Acesso pela rede e login só existem na versão de computador (no APK tudo roda no celular). */}
+          {!platform.nativeApp && (
+            <div className="form-group">
+              <label>Acesso</label>
+              <p className="hint">
+                Para usar no celular, defina <code>VITROLA_BIND=0.0.0.0</code> no arquivo <code>.env</code> da
+                raiz, rode <code>make up</code> e abra <code>http://IP-deste-computador:5173</code>. O token de
+                acesso aparece com <code>make token</code>. No Android, permita <strong>Dispositivos próximos /
+                Rede local</strong> nas permissões do navegador; sem isso aparece <code>ERR_TOO_MANY_RETRIES</code>.
+              </p>
+              {authDisabled ? (
+                <p className="error">Login desativado (AUTH_DISABLED=true): qualquer pessoa na rede tem acesso. Use só para testes.</p>
+              ) : (
+                <button type="button" className="small danger" onClick={() => useAuth.getState().logout()}>
+                  Sair deste aparelho
+                </button>
+              )}
+            </div>
+          )}
 
           <VersionInfo open={open} />
 

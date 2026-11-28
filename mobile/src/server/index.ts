@@ -73,12 +73,12 @@ export async function resolveStreamUrl(trackId: string, apiUrl: string): Promise
     const track = repo.getTrack(id);
     if (!track) throw new Error('Faixa não encontrada');
     const url = await getStreamUrl({ id, title: track.title, artistName: track.artistName });
-    if (!url) throw new Error('Não foi possível obter o stream da fonte externa');
+    if (!url) throw new Error('Não foi possível tocar esta música por streaming');
     return url;
   }
   const file = repo.getTrackFile(id);
   const filePath = file?.download_status === 'ready' ? resolveTrackFile(file.file_path) : null;
-  if (!filePath) throw new Error('Faixa ainda não disponível');
+  if (!filePath) throw new Error('Esta música ainda não foi baixada');
   return playableFileUrl(filePath);
 }
 

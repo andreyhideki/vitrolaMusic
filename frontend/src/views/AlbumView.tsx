@@ -5,7 +5,7 @@ import { useLibrary } from '../library';
 import { useNotice } from '../notice';
 import { useNav } from '../nav';
 import { playerControls } from '../player/usePlayerAudio';
-import { fmtBitrate, fmtDuration, STATUS_LABEL } from '../format';
+import { fmtBitrate, fmtDuration, STATUS_LABEL, plural } from '../format';
 import { usePlayerStore } from '../player/store';
 import { usePlayback } from '../player/playback';
 import { canPlayStatus, useStreaming } from '../streaming';
@@ -88,7 +88,7 @@ export function AlbumView({ id }: { id: number }) {
       const firstError = localTracks.find((t) => t.downloadStatus === 'failed' && t.error)?.error ?? '';
       const summary = failedCount === localTracks.length
         ? `Não foi possível baixar nenhuma faixa do álbum "${data.album.title}".`
-        : `${failedCount} de ${localTracks.length} faixas do álbum "${data.album.title}" não puderam ser baixadas.`;
+        : `${failedCount} de ${plural(localTracks.length, 'faixa', 'faixas')} do álbum "${data.album.title}" não ${failedCount === 1 ? 'pôde ser baixada' : 'puderam ser baixadas'}.`;
       showNotice(`${summary}${firstError ? ` ${firstError}` : ''}`, 'error');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -135,7 +135,7 @@ export function AlbumView({ id }: { id: number }) {
     setConfirm({
       open: true,
       title: 'Excluir álbum',
-      message: `Excluir o álbum "${data.album.title}"? Todas as faixas serão removidas.`,
+      message: `Excluir o álbum "${data.album.title}"? Todas as faixas dele são apagadas do aparelho.`,
       onConfirm: async () => {
         setConfirm(null);
         try {
@@ -212,7 +212,7 @@ export function AlbumView({ id }: { id: number }) {
           <h1>{album.title}</h1>
           <div>
             {album.artistName}
-            {album.releaseYear ? ` · ${album.releaseYear}` : ''} · {tracks.length} faixas
+            {album.releaseYear ? ` · ${album.releaseYear}` : ''} · {plural(tracks.length, 'faixa', 'faixas')}
           </div>
         </div>
       </div>
@@ -274,7 +274,7 @@ export function AlbumView({ id }: { id: number }) {
               )}
               {effectiveStatus === 'failed' && t.error && (
                 <span className="status failed" title={t.error}>
-                  Erro
+                  Falhou
                 </span>
               )}
               {isRemote && <span className="status pending">Não baixada</span>}

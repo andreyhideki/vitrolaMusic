@@ -1,4 +1,5 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
+import { plural } from '../format';
 import { api, errorMessage, ExternalAlbum, ExternalPlaylist, ExternalTrack, SearchResponse, send, TrackDto } from '../api';
 import { useLibrary } from '../library';
 import { useNav } from '../nav';
@@ -262,7 +263,7 @@ export function SearchView() {
                 <button key={p.id} className="card" onClick={() => go({ kind: 'playlist', id: p.id })}>
                   <div className="card-placeholder">🎵</div>
                   <div>{p.name}</div>
-                  <div className="muted">{p.trackCount} faixas</div>
+                  <div className="muted">{plural(p.trackCount, 'faixa', 'faixas')}</div>
                 </button>
               ))}
             </div>}
@@ -277,7 +278,7 @@ export function SearchView() {
                 <div className="info">
                   <div>{p.title}</div>
                   <div className="muted">
-                    {p.ownerName ? `${p.ownerName} · ` : ''}playlist · {p.trackCount} faixas
+                    {p.ownerName ? `${p.ownerName} · ` : ''}playlist · {plural(p.trackCount, 'faixa', 'faixas')}
                   </div>
                 </div>
               </button>
