@@ -7,6 +7,7 @@ import { useNotice } from '../notice';
 import { useCarMode } from '../carMode';
 import { platform } from '../platform';
 import { HOME_LIMIT_MAX, useHomePrefs } from '../homePrefs';
+import { useStreaming } from '../streaming';
 import { useBackHandler } from '../backButton';
 import { APP_VERSION, AppVersion, fetchServerVersion, forceUpdate, formatVersion, sameVersion } from '../version';
 
@@ -74,7 +75,9 @@ export function SettingsModal({ open, onClose }: Props) {
         ...(cookiesText.trim() ? { youtubeCookiesContent: cookiesText } : {}),
       });
       setSettings(s);
+      // Vale na hora: player (crossfade, volume) e botões ▶ das faixas não baixadas (streaming).
       playerControls.configure({ crossfadeSeconds: s.crossfadeSeconds, normalizeVolume: s.normalizeVolume });
+      useStreaming.getState().setEnabled(s.streamWithoutDownload);
       setCookiesText('');
       // Salvou: fecha o modal e confirma com um aviso (em caso de erro ele fica aberto).
       useNotice.getState().show('Configurações salvas', 'success');
@@ -151,9 +154,12 @@ export function SettingsModal({ open, onClose }: Props) {
                 checked={settings.streamWithoutDownload}
                 onChange={(e) => setSettings({ ...settings, streamWithoutDownload: e.target.checked })}
               />
-              <span>Tocar via streaming externo sem baixar</span>
+              <span>Tocar músicas que ainda não foram baixadas (streaming)</span>
             </label>
-            <p className="hint">Quando ativo, o player toca diretamente da fonte externa se o arquivo ainda não estiver baixado.</p>
+            <p className="hint">
+              Libera o ▶ das músicas importadas que ainda estão baixando ou falharam: elas tocam direto da
+              internet, sem esperar o download. Usa mais dados móveis.
+            </p>
           </div>
 
           <div className="form-group">

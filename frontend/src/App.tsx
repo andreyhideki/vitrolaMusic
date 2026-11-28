@@ -8,6 +8,7 @@ import { usePlayerStore } from './player/store';
 import { PlayerAudioConfig, playerControls, usePlayerAudio } from './player/usePlayerAudio';
 import { useTheme } from './theme';
 import { platform } from './platform';
+import { useStreaming } from './streaming';
 import { takeTokenFromUrl, useAuth } from './auth';
 import { LoginView } from './views/LoginView';
 import { Sidebar } from './components/Sidebar';
@@ -49,8 +50,6 @@ function Main({ view }: { view: View }) {
   }
 }
 
-let streamWithoutDownload = false;
-
 export function App() {
   const theme = useTheme((s) => s.theme);
   const status = useAuth((s) => s.status);
@@ -85,7 +84,7 @@ function AuthenticatedApp() {
   useEffect(() => {
     api<AppSettings>('/settings')
       .then((s) => {
-        streamWithoutDownload = s.streamWithoutDownload;
+        useStreaming.getState().setEnabled(s.streamWithoutDownload);
         playerControls.configure({ crossfadeSeconds: s.crossfadeSeconds, normalizeVolume: s.normalizeVolume });
         setSettingsLoaded(true);
       })
@@ -103,7 +102,7 @@ function AuthenticatedApp() {
     isReady: (id) => {
       const track = useLibrary.getState().byId[id];
       if (track?.downloadStatus === 'ready') return true;
-      return streamWithoutDownload;
+      return useStreaming.getState().enabled;
     },
     getMeta: (id) => {
       const t = useLibrary.getState().byId[id];
@@ -121,7 +120,7 @@ function AuthenticatedApp() {
     },
     streamUrl: (id) => {
       const track = useLibrary.getState().byId[id];
-      const url = track?.downloadStatus !== 'ready' && streamWithoutDownload
+      const url = track?.downloadStatus !== 'ready' && useStreaming.getState().enabled
         ? `/api/tracks/${id}/stream-url`
         : `/api/tracks/${id}/stream`;
       return platform.resolveStreamUrl ? platform.resolveStreamUrl(id, url) : url;

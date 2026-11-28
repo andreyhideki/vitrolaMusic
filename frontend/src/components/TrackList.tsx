@@ -5,6 +5,7 @@ import { fmtBitrate, fmtDuration, STATUS_LABEL } from '../format';
 import { playerControls } from '../player/usePlayerAudio';
 import { usePlayerStore } from '../player/store';
 import { usePlayback } from '../player/playback';
+import { canPlayStatus, useStreaming } from '../streaming';
 import { PlayingIcon, TrackPlayButton } from './TrackPlayButton';
 import { useBackHandler } from '../backButton';
 
@@ -23,6 +24,7 @@ export function TrackList({ tracks, showAlbum = false, onDelete, onDeleteMany }:
   const byId = useLibrary((s) => s.byId);
   const currentTrackId = usePlayerStore((s) => s.currentTrackId);
   const playing = usePlayback((s) => s.playing);
+  const streaming = useStreaming((s) => s.enabled);
   const [playlists, setPlaylists] = useState<PlaylistSummary[]>([]);
   const [notice, setNotice] = useState('');
   // Linha com ações expandidas no mobile (menu "⋯").
@@ -115,6 +117,7 @@ export function TrackList({ tracks, showAlbum = false, onDelete, onDeleteMany }:
       <ol className="tracks">
         {list.map((t, i) => {
           const ready = t.downloadStatus === 'ready';
+          const playable = canPlayStatus(t.downloadStatus, streaming);
           const isCurrent = String(t.id) === currentTrackId;
           return (
             <li
@@ -132,7 +135,7 @@ export function TrackList({ tracks, showAlbum = false, onDelete, onDeleteMany }:
                   aria-label={`Selecionar ${t.title}`}
                 />
               )}
-              <TrackPlayButton trackId={t.id} title={t.title} ready={ready} onPlay={() => playerControls.playFrom(ids, i)} />
+              <TrackPlayButton trackId={t.id} title={t.title} ready={playable} onPlay={() => playerControls.playFrom(ids, i)} />
               <span className="num muted">
                 {isCurrent && playing ? <PlayingIcon /> : (t.trackNumber ?? i + 1)}
               </span>

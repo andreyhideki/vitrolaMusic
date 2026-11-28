@@ -10,6 +10,7 @@ import { playerControls } from '../player/usePlayerAudio';
 import { fmtBitrate, fmtDuration, STATUS_LABEL } from '../format';
 import { usePlayerStore } from '../player/store';
 import { usePlayback } from '../player/playback';
+import { canPlayStatus, useStreaming } from '../streaming';
 import { PlayingIcon, TrackPlayButton } from '../components/TrackPlayButton';
 
 /** Linha da playlist reordenável por arrastar (pela alça ⋮⋮). */
@@ -40,6 +41,7 @@ interface PlaylistViewState {
 export function PlaylistView({ id }: { id: number }) {
   const currentTrackId = usePlayerStore((s) => s.currentTrackId);
   const playing = usePlayback((s) => s.playing);
+  const streaming = useStreaming((s) => s.enabled);
   const { saveState, getState } = useNav();
   const saved = getState<PlaylistViewState>({ kind: 'playlist', id });
   const [detail, setDetail] = useState<PlaylistDetail | null>(null);
@@ -194,7 +196,7 @@ export function PlaylistView({ id }: { id: number }) {
           const ready = t.downloadStatus === 'ready';
           return (
             <SortableRow key={e.entryId} id={e.entryId} className={`track ${ready ? '' : 'unavailable'} ${String(t.id) === currentTrackId ? 'playing' : ''}`}>
-              <TrackPlayButton trackId={t.id} title={t.title} ready={ready} onPlay={() => playerControls.playFrom(ids, i, source)} />
+              <TrackPlayButton trackId={t.id} title={t.title} ready={canPlayStatus(t.downloadStatus, streaming)} onPlay={() => playerControls.playFrom(ids, i, source)} />
               <span className="num muted">{String(t.id) === currentTrackId && playing ? <PlayingIcon /> : i + 1}</span>
               <div className="info">
                 <div className="title">{t.title}</div>
@@ -227,7 +229,7 @@ export function PlaylistView({ id }: { id: number }) {
         <ol className="tracks">
           {searchResults.map((t) => (
             <li key={t.id} className="track">
-              <TrackPlayButton trackId={t.id} title={t.title} ready={t.downloadStatus === 'ready'} onPlay={() => playerControls.playFrom([String(t.id)], 0)} />
+              <TrackPlayButton trackId={t.id} title={t.title} ready={canPlayStatus(t.downloadStatus, streaming)} onPlay={() => playerControls.playFrom([String(t.id)], 0)} />
               <div className="info">
                 <div>{t.title}</div>
                 <div className="muted">{t.artistName} · {t.albumTitle}</div>
@@ -248,7 +250,7 @@ export function PlaylistView({ id }: { id: number }) {
           <ol className="tracks">
             {suggestions.map((t) => (
               <li key={t.id} className="track">
-                <TrackPlayButton trackId={t.id} title={t.title} ready={t.downloadStatus === 'ready'} onPlay={() => playerControls.playFrom([String(t.id)], 0)} />
+                <TrackPlayButton trackId={t.id} title={t.title} ready={canPlayStatus(t.downloadStatus, streaming)} onPlay={() => playerControls.playFrom([String(t.id)], 0)} />
                 <div className="info">
                   <div>{t.title}</div>
                   <div className="muted">{t.artistName} · {t.albumTitle}</div>
