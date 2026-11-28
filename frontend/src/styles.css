@@ -487,6 +487,7 @@ body.theme-light .buy-me-a-coffee { color: #000; }
 }
 
 .chart-scroll {
+  max-width: 100%;
   overflow-x: auto;
   margin-bottom: 24px;
   border-bottom: 1px solid var(--border);
@@ -546,9 +547,11 @@ body.theme-light .buy-me-a-coffee { color: #000; }
 
 .rankings-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  /* min(260px, 100%) e min-width: 0: sem isso a coluna cresce até o título mais longo e vaza da tela. */
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
   gap: 24px;
 }
+.ranking { min-width: 0; }
 .ranking h3 { margin-bottom: 12px; }
 .ranking ol {
   list-style: none;
@@ -564,6 +567,7 @@ body.theme-light .buy-me-a-coffee { color: #000; }
   gap: 8px;
 }
 .ranking-num {
+  flex: none;
   width: 20px;
   text-align: right;
   color: var(--muted);
@@ -573,12 +577,14 @@ body.theme-light .buy-me-a-coffee { color: #000; }
   flex: 1;
   min-width: 0;
 }
-.ranking-title {
+.ranking-title,
+.ranking-info .muted {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .ranking-value {
+  flex: none;
   font-size: 12px;
   color: var(--muted);
   white-space: nowrap;
@@ -1265,9 +1271,13 @@ input.range {
 
   .cards { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 12px; }
   .album-carousel .card { width: 140px; }
-  .stat-cards { grid-template-columns: repeat(2, 1fr); gap: 12px; }
-  .stat-card .stat-value { font-size: 22px; }
-  .rankings-grid { grid-template-columns: 1fr; }
+  /* Estatísticas: os 3 totais numa linha, rankings em uma coluna que não passa da tela. */
+  .stat-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .stat-card { padding: 12px 6px; }
+  .stat-card .stat-value { font-size: 20px; white-space: nowrap; }
+  .stat-card .muted { font-size: 12px; line-height: 1.3; }
+  .rankings-grid { grid-template-columns: minmax(0, 1fr); }
+  .ranking-value { font-size: 11px; }
 
   /* Linhas de faixa: só o essencial; ações no menu "⋯". */
   .track { flex-wrap: wrap; gap: 8px; padding: 8px 4px; }
