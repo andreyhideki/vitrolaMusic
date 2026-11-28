@@ -1,4 +1,5 @@
 import type { AlbumDto, PlaylistSummary } from '../api';
+import { PlaylistCover } from './PlaylistCover';
 import { playerControls } from '../player/usePlayerAudio';
 
 /** Forma de mostrar álbuns e playlists na Início: cartões grandes ou lista com capa pequena. */
@@ -68,14 +69,14 @@ export function AlbumList({ albums, albumTrackIds, currentAlbumId, playing, onOp
   );
 }
 
-/** Playlists em lista: ícone pequeno, nome e número de faixas. */
+/** Playlists em lista: mosaico pequeno das capas, nome e número de faixas. */
 export function PlaylistList({ playlists, onOpen }: { playlists: PlaylistSummary[]; onOpen: (id: number) => void }) {
   return (
     <ul className="media-list">
       {playlists.map((p) => (
         <li key={p.id} className="media-row">
           <button className="media-row-main" onClick={() => onOpen(p.id)} aria-label={`Abrir playlist ${p.name}`}>
-            <span className="media-row-thumb">🎵</span>
+            <PlaylistCover covers={p.covers} variant="thumb" />
             <span className="media-row-text">
               <span className="media-row-title">{p.name}</span>
               <span className="muted">

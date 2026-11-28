@@ -69,6 +69,8 @@ export interface PlaylistSummary {
   name: string;
   description: string | null;
   trackCount: number;
+  /** Até 4 capas de álbuns das faixas, para o mosaico (vazio se nenhuma tem capa). */
+  covers?: string[];
 }
 
 export interface PlaylistDetail {

@@ -1,4 +1,5 @@
 import { ReactNode, useEffect, useState } from 'react';
+import { PlaylistCover } from '../components/PlaylistCover';
 import { api, AlbumDto, errorMessage, GenreDto, LibraryResponse, PlaylistSummary, send, TrackDto } from '../api';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { useLibrary } from '../library';
@@ -189,7 +190,7 @@ export function LibraryView() {
       <div className="cards">
         {items.map((p) => (
           <button key={p.id} className="card" onClick={() => go({ kind: 'playlist', id: p.id })}>
-            <div className="card-placeholder">🎵</div>
+            <PlaylistCover covers={p.covers} />
             <div>{p.name}</div>
             <div className="muted">{plural(p.trackCount, 'faixa', 'faixas')}</div>
           </button>

@@ -1,4 +1,5 @@
 import { FormEvent, useEffect, useState } from 'react';
+import { PlaylistCover } from '../components/PlaylistCover';
 import { plural } from '../format';
 import { api, errorMessage, PlaylistDetail, PlaylistSummary, send } from '../api';
 import { useNav } from '../nav';
@@ -39,7 +40,8 @@ export function PlaylistsView() {
       {items.length === 0 && <p className="muted">Nenhuma playlist ainda.</p>}
       {items.map((p) => (
         <button key={p.id} className="playlist-item" onClick={() => go({ kind: 'playlist', id: p.id })}>
-          <span>{p.name}</span>
+          <PlaylistCover covers={p.covers} variant="thumb" />
+          <span className="playlist-item-name">{p.name}</span>
           <span className="muted">{plural(p.trackCount, 'faixa', 'faixas')}</span>
         </button>
       ))}
