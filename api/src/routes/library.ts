@@ -1,6 +1,10 @@
 import { Router } from 'express';
+import fsp from 'node:fs/promises';
 import * as repo from '../repo.js';
 import { mediaUsage } from '../services/cleanup.js';
+import { clearDownloadQueue } from '../services/downloader.js';
+import { HttpError } from '../http.js';
+import { resolveTrackFile } from '../settings.js';
 
 export const libraryRouter = Router();
 
@@ -18,6 +22,16 @@ libraryRouter.get('/', (req, res) => {
     albums: repo.listLibraryAlbums(genreId),
     tracks: repo.listLibraryTracks(genreId),
   });
+});
+
+// Apaga todas as playlists e músicas (registros e arquivos). Exige { confirm: true }.
+libraryRouter.post('/wipe', async (req, res) => {
+  if (req.body?.confirm !== true) throw new HttpError(400, 'Confirmação ausente');
+  clearDownloadQueue();
+  const { filePaths, playlists, tracks } = repo.deleteAllLibrary();
+  const safe = filePaths.map(resolveTrackFile).filter((p): p is string => !!p);
+  await Promise.all(safe.map((p) => fsp.rm(p, { force: true })));
+  res.json({ playlists, tracks });
 });
 
 libraryRouter.get('/search', (req, res) => {

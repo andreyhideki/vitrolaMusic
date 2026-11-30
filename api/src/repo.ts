@@ -605,6 +605,24 @@ export function deleteTracks(ids: number[]): { filePaths: string[] } {
 }
 
 /**
+ * Apaga a biblioteca inteira: playlists, faixas, álbuns (e a cópia do catálogo) e artistas.
+ * O histórico de reproduções fica (guarda os nomes; `plays.track_id` vira NULL).
+ * Devolve os arquivos a apagar do disco e as contagens.
+ */
+export function deleteAllLibrary(): { filePaths: string[]; playlists: number; tracks: number } {
+  return db.transaction(() => {
+    const filePaths = (db.prepare('SELECT file_path FROM tracks WHERE file_path IS NOT NULL').all() as {
+      file_path: string;
+    }[]).map((r) => r.file_path);
+    const playlists = db.prepare('DELETE FROM playlists').run().changes;
+    const tracks = db.prepare('DELETE FROM tracks').run().changes;
+    db.prepare('DELETE FROM albums').run();
+    db.prepare('DELETE FROM artists').run();
+    return { filePaths, playlists, tracks };
+  })();
+}
+
+/**
  * Exclui a playlist e as faixas dela (inclusive de outras playlists que as tenham).
  * Álbuns que ficarem sem faixas também são removidos. Devolve os arquivos a apagar.
  */
