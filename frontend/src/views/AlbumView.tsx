@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, AlbumDto, errorMessage, send, TrackDto } from '../api';
 import { ConfirmModal } from '../components/ConfirmModal';
-import { useLibrary } from '../library';
+import { retryDownloads, useLibrary } from '../library';
 import { useNotice } from '../notice';
 import { useNav } from '../nav';
 import { playerControls } from '../player/usePlayerAudio';
@@ -28,6 +28,7 @@ export function AlbumView({ id }: { id: number }) {
   const [data, setData] = useState<AlbumResponse | null>(null);
   const [error, setError] = useState('');
   const [importingTracks, setImportingTracks] = useState<Set<string>>(new Set());
+  const [retrying, setRetrying] = useState(false);
   const [progressMap, setProgressMap] = useState<Record<number, ProgressInfo>>({});
   const [confirm, setConfirm] = useState<{ open: boolean; title: string; message: string; onConfirm: () => void } | null>(null);
   const go = useNav((s) => s.go);
@@ -194,6 +195,40 @@ export function AlbumView({ id }: { id: number }) {
     }
   }
 
+  /** Baixa de novo as faixas com falha e importa as do catálogo que ainda não estão no aparelho. */
+  async function downloadMissing(localIds: number[], catalogIds: string[]) {
+    setRetrying(true);
+    try {
+      if (localIds.length > 0) {
+        const queued = await retryDownloads(localIds);
+        if (!mountedRef.current) return;
+        const queuedIds = new Set(queued.map((t) => t.id));
+        setData((prev) => prev && {
+          ...prev,
+          tracks: prev.tracks.map((t) => queuedIds.has(t.id) ? { ...t, downloadStatus: 'pending' as const, error: null } : t),
+        });
+        setProgressMap((prev) => {
+          const next = { ...prev };
+          queuedIds.forEach((qid) => delete next[qid]);
+          return next;
+        });
+        queued.forEach((t) => {
+          startedRef.current.add(t.id);
+          startPolling(t.id);
+        });
+      }
+      for (const catalogId of catalogIds) {
+        if (!mountedRef.current) return;
+        await importTrack(catalogId);
+      }
+      notifiedRef.current = false; // avisa de novo se voltar a falhar
+    } catch (e) {
+      if (mountedRef.current) setError(errorMessage(e));
+    } finally {
+      if (mountedRef.current) setRetrying(false);
+    }
+  }
+
   if (error) return <p className="error">{error}</p>;
   if (!data) return <p className="muted">Carregando…</p>;
 
@@ -201,6 +236,9 @@ export function AlbumView({ id }: { id: number }) {
   // Faixas que podem tocar: baixadas, ou (com o streaming ligado) ainda baixando/com falha.
   const statusOf = (t: (typeof tracks)[number]) => progressMap[t.id]?.status ?? t.downloadStatus;
   const readyIds = tracks.filter((t) => t.id > 0 && canPlayStatus(statusOf(t), streaming)).map((t) => String(t.id));
+  const failedIds = tracks.filter((t) => t.id > 0 && statusOf(t) === 'failed').map((t) => t.id);
+  const remoteIds = tracks.filter((t) => t.id === 0 && t.catalogId).map((t) => t.catalogId!);
+  const missingCount = failedIds.length + remoteIds.length;
   const albumIsCurrent = !!currentTrackId && tracks.some((t) => t.id > 0 && String(t.id) === currentTrackId);
 
   return (
@@ -229,6 +267,11 @@ export function AlbumView({ id }: { id: number }) {
           {albumIsCurrent && playing ? 'Pausar' : albumIsCurrent ? 'Continuar' : 'Tocar'}
         </button>
         <button disabled={readyIds.length === 0} onClick={() => playerControls.playPlaylist(readyIds, true, { kind: 'album', id })}>Aleatório</button>
+        {missingCount > 0 && (
+          <button disabled={retrying} onClick={() => downloadMissing(failedIds, remoteIds)}>
+            {retrying ? 'Baixando…' : `Baixar ${missingCount === 1 ? 'a que falta' : `as ${missingCount} que faltam`}`}
+          </button>
+        )}
         <button className="danger" onClick={askDeleteAlbum}>Excluir álbum</button>
       </div>
 
@@ -281,6 +324,8 @@ export function AlbumView({ id }: { id: number }) {
               <span className="muted">{fmtDuration(t.durationSeconds)}</span>
               {ready ? (
                 <button className="danger" onClick={() => askDeleteTrack(t.id)}>Excluir</button>
+              ) : isLocal && effectiveStatus === 'failed' ? (
+                <button disabled={retrying} onClick={() => downloadMissing([t.id], [])}>Tentar de novo</button>
               ) : isRemote ? (
                 <button
                   disabled={importingTracks.has(t.catalogId!)}

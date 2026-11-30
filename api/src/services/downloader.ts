@@ -4,7 +4,7 @@ import path from 'node:path';
 import { config } from '../config.js';
 import { db } from '../db.js';
 import * as repo from '../repo.js';
-import { getEffectiveMediaDir } from '../settings.js';
+import { getEffectiveMediaDir, resolveTrackFile } from '../settings.js';
 import { externalProvider, isTmpExternal } from './external.js';
 import { getAudioBitrate, getLoudness } from './audio-meta.js';
 
@@ -110,6 +110,12 @@ async function run(trackId: number): Promise<void> {
     const fileName = sanitizeFileName(`${track.artistName} - ${track.albumTitle} - ${track.title}`);
     const dest = path.join(getEffectiveMediaDir(), `${fileName}${path.extname(source).toLowerCase()}`);
     await fs.copyFile(source, dest);
+    // A faixa pode ter sido apagada durante o download (ex.: "Apagar tudo"): não deixa arquivo órfão.
+    if (!repo.getTrackFile(trackId)) {
+      await fs.rm(dest, { force: true });
+      if (isTmpExternal(source)) await fs.rm(source, { force: true });
+      return;
+    }
 
     // Se a origem foi um download temporário da fonte externa, remove para não duplicar.
     if (isTmpExternal(source)) {
@@ -123,7 +129,9 @@ async function run(trackId: number): Promise<void> {
       .run(dest, bitrateKbps, loudnessLufs, trackId);
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Erro desconhecido';
-    const { attempts } = db.prepare('SELECT attempts FROM tracks WHERE id = ?').get(trackId) as { attempts: number };
+    const row = db.prepare('SELECT attempts FROM tracks WHERE id = ?').get(trackId) as { attempts: number } | undefined;
+    if (!row) return; // faixa apagada durante o download
+    const { attempts } = row;
 
     if (attempts < MAX_ATTEMPTS) {
       db.prepare("UPDATE tracks SET download_status = 'pending', error = ? WHERE id = ?").run(message, trackId);
@@ -132,6 +140,33 @@ async function run(trackId: number): Promise<void> {
       db.prepare("UPDATE tracks SET download_status = 'failed', error = ? WHERE id = ?").run(message, trackId);
     }
   }
+}
+
+/**
+ * Tenta baixar de novo as faixas que não estão no disco (falhas, pendentes e "prontas" sem arquivo),
+ * zerando as tentativas. Faixas já na fila ou com o arquivo presente são ignoradas.
+ * Devolve os ids enfileirados.
+ */
+export async function retryDownloads(trackIds: number[]): Promise<number[]> {
+  const queued: number[] = [];
+  for (const id of trackIds) {
+    const row = repo.getTrackFile(id);
+    if (!row || scheduled.has(id)) continue;
+    if (row.download_status === 'ready') {
+      const file = row.file_path ? resolveTrackFile(row.file_path) : null;
+      const exists = file ? await fs.access(file).then(() => true, () => false) : false;
+      if (exists) continue;
+    }
+    db.prepare("UPDATE tracks SET download_status = 'pending', attempts = 0, error = NULL WHERE id = ?").run(id);
+    enqueueDownload(id);
+    queued.push(id);
+  }
+  return queued;
+}
+
+/** Esvazia a fila de downloads (os que já estão em andamento terminam e descartam o arquivo). */
+export function clearDownloadQueue(): void {
+  for (const id of waiting.splice(0)) scheduled.delete(id);
 }
 
 /** Ao iniciar, retoma downloads que ficaram pendentes ou em andamento. */
