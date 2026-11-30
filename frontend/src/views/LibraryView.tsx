@@ -9,7 +9,7 @@ import { usePlayerStore } from '../player/store';
 import { usePlayback } from '../player/playback';
 import { TrackList } from '../components/TrackList';
 import { AlbumCarousel } from '../components/AlbumCarousel';
-import { fmtBytes, plural } from '../format';
+import { fmtBytes, matchesText, plural } from '../format';
 import { takeLimit, useHomePrefs } from '../homePrefs';
 import { AlbumList, HomeLayout, loadHomeLayout, PlaylistList, saveHomeLayout } from '../components/MediaList';
 
@@ -35,7 +35,14 @@ function SectionHeader({ title, action }: { title: string; action?: ReactNode })
 interface LibraryState {
   genre: number | '';
   view: LibraryMode;
+  query?: string;
 }
+
+const FILTER_PLACEHOLDER: Record<Exclude<LibraryMode, 'home'>, string> = {
+  playlists: 'Filtrar playlists pelo nome',
+  albums: 'Filtrar álbuns por nome ou artista',
+  tracks: 'Filtrar músicas por nome, artista ou álbum',
+};
 
 export function LibraryView() {
   const { saveState, getState } = useNav();
@@ -45,7 +52,13 @@ export function LibraryView() {
   const [genres, setGenres] = useState<GenreDto[]>([]);
   const [usage, setUsage] = useState<{ bytes: number; trackCount: number } | null>(null);
   const [genre, setGenre] = useState<number | ''>(saved?.genre ?? '');
-  const [view, setView] = useState<LibraryMode>(saved?.view ?? 'home');
+  const [view, setViewState] = useState<LibraryMode>(saved?.view ?? 'home');
+  // Filtro por texto dos modos Playlists / Álbuns / Músicas (some ao trocar de modo).
+  const [query, setQuery] = useState(saved?.query ?? '');
+  const setView = (v: LibraryMode) => {
+    if (v !== view) setQuery('');
+    setViewState(v);
+  };
   const limit = useHomePrefs((s) => s.limit);
   const [layout, setLayoutState] = useState<HomeLayout>(loadHomeLayout);
   const setLayout = (l: HomeLayout) => {
@@ -87,9 +100,13 @@ export function LibraryView() {
 
   useEffect(() => {
     load();
-    saveState({ kind: 'library' }, { genre, view });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [genre, view]);
+
+  useEffect(() => {
+    saveState({ kind: 'library' }, { genre, view, query });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [genre, view, query]);
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -172,6 +189,15 @@ export function LibraryView() {
 
   const allAlbums = library?.albums ?? [];
   const allTracks = library?.tracks ?? [];
+
+  // Listas dos modos Playlists / Álbuns / Músicas já com o filtro de texto aplicado.
+  const filtering = view !== 'home' && query.trim() !== '';
+  const shownPlaylists = filtering ? playlists.filter((p) => matchesText(query, p.name, p.description)) : playlists;
+  const shownAlbums = filtering ? allAlbums.filter((a) => matchesText(query, a.title, a.artistName)) : allAlbums;
+  const shownTracks = filtering
+    ? readyTracks.filter((t) => matchesText(query, t.title, t.artistName, t.albumTitle))
+    : readyTracks;
+  const noMatch = <p className="muted">Nada encontrado para "{query.trim()}".</p>;
 
   /** "Ver todos (N)": abre o filtro da seção (sempre que ela tem itens, mesmo sem corte pelo limite). */
   function seeAll(total: number, mode: LibraryMode) {
@@ -312,28 +338,56 @@ export function LibraryView() {
         )}
       </div>
 
+      {view !== 'home' && (
+        <div className="search library-filter" role="search">
+          <div className="search-input-wrap">
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={FILTER_PLACEHOLDER[view]}
+              aria-label={FILTER_PLACEHOLDER[view]}
+            />
+            {query && (
+              <button
+                type="button"
+                className="clear-input"
+                onClick={() => setQuery('')}
+                aria-label="Limpar filtro"
+                title="Limpar filtro"
+              >
+                ×
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {view === 'tracks' ? (
         <>
-          <h2>Músicas baixadas</h2>
+          <h2>Músicas baixadas{filtering ? ` (${shownTracks.length})` : ''}</h2>
           {library && readyTracks.length === 0 ? (
             <p className="muted">Nenhuma música baixada ainda. Use a busca para importar.</p>
+          ) : library && shownTracks.length === 0 ? (
+            noMatch
           ) : (
-            library && <TrackList tracks={readyTracks} showAlbum onDelete={askDeleteTrack} onDeleteMany={askDeleteTracks} />
+            library && <TrackList tracks={shownTracks} showAlbum onDelete={askDeleteTrack} onDeleteMany={askDeleteTracks} />
           )}
         </>
       ) : view === 'playlists' ? (
         <>
-          <h2>Playlists</h2>
-          {renderPlaylists(playlists)}
+          <h2>Playlists{filtering ? ` (${shownPlaylists.length})` : ''}</h2>
+          {playlists.length > 0 && shownPlaylists.length === 0 ? noMatch : renderPlaylists(shownPlaylists)}
         </>
       ) : view === 'albums' ? (
         <>
-          <h2>Álbuns baixados</h2>
+          <h2>Álbuns baixados{filtering ? ` (${shownAlbums.length})` : ''}</h2>
           {library && library.albums.length === 0 ? (
             <p className="muted">Nenhum álbum baixado ainda.</p>
+          ) : library && shownAlbums.length === 0 ? (
+            noMatch
           ) : layout === 'list' ? (
             <AlbumList
-              albums={library?.albums ?? []}
+              albums={shownAlbums}
               albumTrackIds={albumTrackIds}
               currentAlbumId={currentAlbumId}
               playing={playing}
@@ -341,7 +395,7 @@ export function LibraryView() {
             />
           ) : (
             <div className="cards">
-              {(library?.albums ?? []).map((a) => {
+              {shownAlbums.map((a) => {
                 const ids = albumTrackIds(a.id);
                 const isCurrentAlbum = currentAlbumId === a.id && playing;
                 return (
