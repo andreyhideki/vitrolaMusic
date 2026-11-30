@@ -4,7 +4,7 @@ import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, v
 import { CSS } from '@dnd-kit/utilities';
 import { api, errorMessage, PlaylistDetail, send, TrackDto } from '../api';
 import { ConfirmModal } from '../components/ConfirmModal';
-import { useLibrary } from '../library';
+import { retryDownloads, useLibrary } from '../library';
 import { useNav } from '../nav';
 import { playerControls } from '../player/usePlayerAudio';
 import { fmtBitrate, fmtDuration, STATUS_LABEL, plural } from '../format';
@@ -52,6 +52,7 @@ export function PlaylistView({ id }: { id: number }) {
   const [searchResults, setSearchResults] = useState<TrackDto[]>(saved?.searchResults ?? []);
   const [suggestions, setSuggestions] = useState<TrackDto[]>([]);
   const [adding, setAdding] = useState<Set<number>>(new Set());
+  const [retrying, setRetrying] = useState(false);
   const go = useNav((s) => s.go);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -60,14 +61,16 @@ export function PlaylistView({ id }: { id: number }) {
   );
   const byId = useLibrary((s) => s.byId);
 
-  async function load() {
+  async function load(): Promise<PlaylistDetail | null> {
     try {
       const d = await api<PlaylistDetail>(`/playlists/${id}`);
       useLibrary.getState().upsert(d.entries.map((e) => e.track));
       setDetail(d);
       setError('');
+      return d;
     } catch (e) {
       setError(errorMessage(e));
+      return null;
     }
   }
 
@@ -81,10 +84,19 @@ export function PlaylistView({ id }: { id: number }) {
   }
 
   useEffect(() => {
+    let cancelled = false;
     setDetail(null);
     setError('');
-    load();
+    // Ao abrir a playlist, tenta baixar de novo (uma vez) as faixas que falharam.
+    load().then((d) => {
+      if (cancelled || !d) return;
+      const failed = [...new Set(d.entries.filter((e) => e.track.downloadStatus === 'failed').map((e) => e.track.id))];
+      if (failed.length > 0) retryDownloads(failed).catch(() => {});
+    });
     loadSuggestions();
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
@@ -110,6 +122,23 @@ export function PlaylistView({ id }: { id: number }) {
   }
 
   const source = { kind: 'playlist' as const, id };
+  // Status vem do cache da biblioteca, que acompanha os downloads em andamento.
+  const failedIds = entries
+    .map((e) => byId[String(e.track.id)] ?? e.track)
+    .filter((t) => t.downloadStatus === 'failed')
+    .map((t) => t.id);
+
+  async function retry(trackIds: number[]) {
+    setRetrying(true);
+    try {
+      await retryDownloads([...new Set(trackIds)]);
+      setError('');
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setRetrying(false);
+    }
+  }
 
   function onDragEnd({ active, over }: DragEndEvent) {
     if (!over || active.id === over.id || !detail) return;
@@ -181,6 +210,11 @@ export function PlaylistView({ id }: { id: number }) {
         <button disabled={entries.length === 0} onClick={() => playerControls.playPlaylist(ids, true, source)}>
           Aleatório
         </button>
+        {failedIds.length > 0 && (
+          <button disabled={retrying} onClick={() => retry(failedIds)}>
+            {retrying ? 'Baixando…' : `Baixar ${failedIds.length === 1 ? 'a que falhou' : `as ${failedIds.length} que falharam`}`}
+          </button>
+        )}
         <button onClick={askDeletePlaylist}>Excluir playlist</button>
       </div>
 
@@ -207,6 +241,9 @@ export function PlaylistView({ id }: { id: number }) {
               <span className={`status ${t.downloadStatus}`}>{STATUS_LABEL[t.downloadStatus]}</span>
               {t.bitrateKbps && <span className="muted bitrate">{fmtBitrate(t.bitrateKbps)}</span>}
               <span className="muted">{fmtDuration(t.durationSeconds)}</span>
+              {t.downloadStatus === 'failed' && (
+                <button disabled={retrying} title={t.error ?? undefined} onClick={() => retry([t.id])}>Tentar de novo</button>
+              )}
               <button onClick={() => remove(e.entryId)}>Remover</button>
             </SortableRow>
           );

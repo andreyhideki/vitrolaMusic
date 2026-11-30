@@ -5,7 +5,7 @@ import type { ReadableStream as WebReadableStream } from 'node:stream/web';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import * as repo from '../repo.js';
-import { enqueueDownload } from '../services/downloader.js';
+import { enqueueDownload, retryDownloads } from '../services/downloader.js';
 import { resolveTrackFile } from '../settings.js';
 import { getStreamUrl, downloadProgress } from '../services/external.js';
 import { HttpError, idList, parseId } from '../http.js';
@@ -46,6 +46,12 @@ tracksRouter.post('/:id/download', (req, res) => {
   repo.resetAttempts(id);
   enqueueDownload(id);
   res.status(202).json(repo.getTrack(id));
+});
+
+// Tenta baixar de novo, em lote (até 500 ids), as faixas que falharam ou não estão no disco.
+tracksRouter.post('/retry', async (req, res) => {
+  const queued = await retryDownloads(idList(req.body?.trackIds, 'trackIds'));
+  res.status(202).json({ tracks: queued.map((id) => repo.getTrack(id)).filter(Boolean) });
 });
 
 // Exclusão em lote (até 500 ids por chamada): registros, arquivos e álbuns que ficarem vazios.
