@@ -27,6 +27,13 @@ playlistsRouter.get('/:id', (req, res) => {
   res.json(playlist);
 });
 
+playlistsRouter.post('/:id/played', (req, res) => {
+  const id = parseId(req.params.id);
+  ensurePlaylist(id);
+  repo.markPlaylistPlayed(id);
+  res.status(204).end();
+});
+
 playlistsRouter.get('/:id/suggestions', (req, res) => {
   const id = parseId(req.params.id);
   ensurePlaylist(id);

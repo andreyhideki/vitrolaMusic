@@ -490,7 +490,13 @@ export function listPlaylists() {
   return withCovers(db.prepare(`
     SELECT p.id, p.name, p.description,
       (SELECT COUNT(*) FROM playlist_entries e WHERE e.playlist_id = p.id) AS track_count
-    FROM playlists p ORDER BY p.updated_at DESC, p.id DESC`).all() as any[]);
+    FROM playlists p
+    ORDER BY COALESCE(p.last_played_at, p.created_at) DESC, p.id DESC`).all() as any[]);
+}
+
+/** Marca a playlist como tocada agora (sobe para o início da lista). */
+export function markPlaylistPlayed(id: number): void {
+  db.prepare("UPDATE playlists SET last_played_at = datetime('now') WHERE id = ?").run(id);
 }
 
 export function playlistExists(id: number): boolean {

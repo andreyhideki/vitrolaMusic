@@ -284,16 +284,23 @@ function maybeStartCrossfade(el: HTMLAudioElement) {
   void go(state, Q.next, ms);
 }
 
+/** Registra a reprodução da playlist de origem (ordena a lista da Início). */
+function markSourcePlayed(source: View | null) {
+  if (source?.kind === 'playlist') send('POST', `/playlists/${source.id}/played`).catch(() => {});
+}
+
 /** Ações do player. Use estas funções na interface (elas tocam o áudio). */
 export const playerControls = {
   playPlaylist(trackIds: string[], shuffle: boolean, source: View | null = null): Promise<string | null> {
     store.setState({ source });
+    markSourcePlayed(source);
     return go(Q.startPlaylist(store.getState(), trackIds, shuffle), Q.next);
   },
 
   /** Toca a partir de um índice, em ordem sequencial. */
   playFrom(trackIds: string[], index: number, source: View | null = null): Promise<string | null> {
     store.setState({ source });
+    markSourcePlayed(source);
     const started = Q.startPlaylist(store.getState(), trackIds, false);
     return go({ ...started, cursor: index - 1 }, Q.next);
   },
