@@ -9,6 +9,10 @@ import { platform } from '../platform';
 import { HOME_LIMIT_MAX, useHomePrefs } from '../homePrefs';
 import { useStreaming } from '../streaming';
 import { Switch } from './Switch';
+import { ConfirmModal } from './ConfirmModal';
+import { useLibrary } from '../library';
+import { useNav } from '../nav';
+import { plural } from '../format';
 import { useBackHandler } from '../backButton';
 import { APP_VERSION, AppVersion, fetchServerVersion, forceUpdate, formatVersion, sameVersion } from '../version';
 
@@ -51,6 +55,8 @@ export function SettingsModal({ open, onClose }: Props) {
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [confirmWipe, setConfirmWipe] = useState(false);
+  const [wiping, setWiping] = useState(false);
   const folderInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -82,6 +88,27 @@ export function SettingsModal({ open, onClose }: Props) {
       setError(errorMessage(err));
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function wipeLibrary() {
+    setConfirmWipe(false);
+    setWiping(true);
+    setError('');
+    try {
+      const r = await send<{ playlists: number; tracks: number }>('POST', '/library/wipe', { confirm: true });
+      playerControls.reset();
+      useLibrary.getState().clear();
+      useNav.getState().go({ kind: 'library' });
+      useNotice.getState().show(
+        `Apagado: ${plural(r.playlists, 'playlist', 'playlists')} e ${plural(r.tracks, 'música', 'músicas')}`,
+        'success',
+      );
+      onClose();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setWiping(false);
     }
   }
 
@@ -265,6 +292,17 @@ export function SettingsModal({ open, onClose }: Props) {
             </div>
           )}
 
+          <div className="form-group">
+            <label>Apagar biblioteca</label>
+            <p className="hint">
+              Apaga todas as playlists e todas as músicas do aparelho (inclusive as que ainda estão baixando) e
+              libera o espaço. O histórico das estatísticas é mantido. Não dá para desfazer.
+            </p>
+            <button type="button" className="small danger" disabled={wiping} onClick={() => setConfirmWipe(true)}>
+              {wiping ? 'Apagando…' : 'Apagar todas as playlists e músicas'}
+            </button>
+          </div>
+
           <VersionInfo open={open} />
 
           {error && <p className="error">{error}</p>}
@@ -280,7 +318,20 @@ export function SettingsModal({ open, onClose }: Props) {
     </div>
   );
 
-  return createPortal(modal, document.body);
+  return createPortal(
+    <>
+      {modal}
+      <ConfirmModal
+        open={confirmWipe}
+        title="Apagar todas as playlists e músicas"
+        message="Todas as playlists, álbuns e músicas baixadas serão apagados deste aparelho. Esta ação não pode ser desfeita. Continuar?"
+        confirmText="Apagar tudo"
+        onConfirm={wipeLibrary}
+        onCancel={() => setConfirmWipe(false)}
+      />
+    </>,
+    document.body,
+  );
 }
 
 /** Versão em execução e, no navegador, comparação com a do servidor + "Forçar atualização". */

@@ -337,6 +337,15 @@ export const playerControls = {
     else playerControls.pause();
   },
 
+  /** Para tudo e esvazia a fila (ex.: depois de apagar a biblioteca). */
+  reset(): void {
+    stopOutgoing();
+    endedNaturally = true; // não registra a faixa interrompida como pulada
+    clearTrack();
+    const { shuffle, repeat } = store.getState();
+    store.setState({ ...Q.createQueue(), shuffle, repeat, currentTrackId: null, source: null });
+  },
+
   play(): void {
     const el = getAudio();
     if (el.getAttribute('src')) el.play().catch(() => {});
