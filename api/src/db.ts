@@ -117,6 +117,10 @@ if (!hasColumn('tracks', 'loudness_lufs')) {
 if (!hasColumn('playlists', 'ext_id')) {
   db.exec(`ALTER TABLE playlists ADD COLUMN ext_id TEXT`);
 }
+// Última vez que a playlist foi tocada: a Início lista as tocadas por último primeiro.
+if (!hasColumn('playlists', 'last_played_at')) {
+  db.exec(`ALTER TABLE playlists ADD COLUMN last_played_at TEXT`);
+}
 db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_playlists_ext_id ON playlists(ext_id) WHERE ext_id IS NOT NULL`);
 
 // Migra prefixos de catálogo usados por versões anteriores.
