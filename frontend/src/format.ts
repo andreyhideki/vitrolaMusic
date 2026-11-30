@@ -50,3 +50,16 @@ export function fmtTotalSeconds(totalSeconds: number): string {
   if (hours > 0) return `${hours}h`;
   return `${minutes}min`;
 }
+
+/** Deixa o texto comparável: minúsculas e sem acentos ("Canção" → "cancao"). */
+export function foldText(s: string): string {
+  return s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+}
+
+/** Todas as palavras de `query` aparecem em algum dos campos (sem diferenciar acentos e maiúsculas). */
+export function matchesText(query: string, ...fields: (string | null | undefined)[]): boolean {
+  const words = foldText(query).split(/\s+/).filter(Boolean);
+  if (words.length === 0) return true;
+  const haystack = foldText(fields.filter(Boolean).join(' '));
+  return words.every((w) => haystack.includes(w));
+}
