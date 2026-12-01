@@ -53,7 +53,7 @@ export function fmtTotalSeconds(totalSeconds: number): string {
 
 /** Deixa o texto comparável: minúsculas e sem acentos ("Canção" → "cancao"). */
 export function foldText(s: string): string {
-  return s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 }
 
 /** Todas as palavras de `query` aparecem em algum dos campos (sem diferenciar acentos e maiúsculas). */
