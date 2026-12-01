@@ -2,6 +2,7 @@ import { CSSProperties, FormEvent, ReactNode, useEffect, useState } from 'react'
 import { closestCenter, DndContext, DragEndEvent, KeyboardSensor, PointerSensor, TouchSensor, useSensor, useSensors } from '@dnd-kit/core';
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import { playlistCandidates } from '../playlistCandidates';
 import { api, errorMessage, PlaylistDetail, send, TrackDto } from '../api';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { retryDownloads, useLibrary } from '../library';
@@ -74,9 +75,16 @@ export function PlaylistView({ id }: { id: number }) {
     }
   }
 
+  /** Põe no cache (para o watchTrack acompanhar) só o que ele ainda não conhece: não pisa em status mais novo. */
+  function cacheUnknown(list: TrackDto[]) {
+    const known = useLibrary.getState().byId;
+    useLibrary.getState().upsert(list.filter((t) => !known[String(t.id)]));
+  }
+
   async function loadSuggestions() {
     try {
       const s = await api<TrackDto[]>(`/playlists/${id}/suggestions`);
+      cacheUnknown(s);
       setSuggestions(s);
     } catch {
       setSuggestions([]);
@@ -122,6 +130,9 @@ export function PlaylistView({ id }: { id: number }) {
   }
 
   const source = { kind: 'playlist' as const, id };
+  // Resultados e sugestões mostram o status atual (cache), não o do snapshot, e saem quando entram na playlist.
+  const shownResults = playlistCandidates(searchResults, byId, ids.map(Number));
+  const shownSuggestions = playlistCandidates(suggestions, byId, ids.map(Number));
   // Status vem do cache da biblioteca, que acompanha os downloads em andamento.
   const failedIds = entries
     .map((e) => byId[String(e.track.id)] ?? e.track)
@@ -172,7 +183,9 @@ export function PlaylistView({ id }: { id: number }) {
     try {
       const r = await api<{ tracks: TrackDto[] }>(`/library/search?q=${encodeURIComponent(q)}`);
       const existing = new Set(entries.map((e) => e.track.id));
-      setSearchResults(r.tracks.filter((t) => !existing.has(t.id)));
+      const found = r.tracks.filter((t) => !existing.has(t.id));
+      cacheUnknown(found);
+      setSearchResults(found);
     } catch (e) {
       setError(errorMessage(e));
     }
@@ -271,9 +284,9 @@ export function PlaylistView({ id }: { id: number }) {
         <button type="submit">Buscar</button>
       </form>
 
-      {searchResults.length > 0 && (
+      {shownResults.length > 0 && (
         <ol className="tracks">
-          {searchResults.map((t) => (
+          {shownResults.map((t) => (
             <li key={t.id} className="track">
               <TrackPlayButton trackId={t.id} title={t.title} ready={canPlayStatus(t.downloadStatus, streaming)} onPlay={() => playerControls.playFrom([String(t.id)], 0)} />
               <div className="info">
@@ -290,11 +303,11 @@ export function PlaylistView({ id }: { id: number }) {
         </ol>
       )}
 
-      {suggestions.length > 0 && (
+      {shownSuggestions.length > 0 && (
         <>
           <h2>Sugestões</h2>
           <ol className="tracks">
-            {suggestions.map((t) => (
+            {shownSuggestions.map((t) => (
               <li key={t.id} className="track">
                 <TrackPlayButton trackId={t.id} title={t.title} ready={canPlayStatus(t.downloadStatus, streaming)} onPlay={() => playerControls.playFrom([String(t.id)], 0)} />
                 <div className="info">
