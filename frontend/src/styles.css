@@ -700,6 +700,8 @@ button.small { padding: 4px 10px; font-size: 12px; }
 .track select { max-width: 150px; }
 .track .track-actions { display: contents; }
 .track .more-toggle { display: none; }
+.track .retry-btn .retry-icon { display: none; }
+@media (max-width: 640px) { .track .retry-btn .retry-icon { display: inline; font-size: 20px; } }
 .track.selected { background: var(--hover-bg); }
 .track .track-select { width: 20px; height: 20px; flex-shrink: 0; cursor: pointer; }
 .selection-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin: 0 0 8px; }
@@ -1215,6 +1217,17 @@ input.range {
 /* Mobile: menu em gaveta, player em duas linhas. */
 @media (max-width: 640px) {
   :root { --player-h: 112px; }
+
+  /* Teclado aberto (useKeyboardOpen): o player some e o conteúdo usa a área toda. Só esconde:
+     o <audio> continua tocando. */
+  .app.keyboard-open { --player-h: 0px; }
+  .app.keyboard-open .player { display: none; }
+  .app.keyboard-open .notice-stack,
+  .app.keyboard-open .pwa-toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 14px); }
+
+  /* "Tentar de novo" na linha da faixa vira só o ícone ↻. */
+  .track .retry-btn { width: 40px; height: 40px; padding: 0; flex: none; border-radius: 50%; }
+  .track .retry-btn .retry-label { display: none; }
 
   /* Menu: barra estreita à esquerda, só com ícones. */
   .app,

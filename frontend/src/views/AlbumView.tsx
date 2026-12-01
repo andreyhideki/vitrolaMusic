@@ -325,7 +325,16 @@ export function AlbumView({ id }: { id: number }) {
               {ready ? (
                 <button className="danger" onClick={() => askDeleteTrack(t.id)}>Excluir</button>
               ) : isLocal && effectiveStatus === 'failed' ? (
-                <button disabled={retrying} onClick={() => downloadMissing([t.id], [])}>Tentar de novo</button>
+                <button
+                  className="retry-btn"
+                  disabled={retrying}
+                  aria-label="Tentar de novo"
+                  title={t.error ? `Tentar de novo (${t.error})` : 'Tentar de novo'}
+                  onClick={() => downloadMissing([t.id], [])}
+                >
+                  <span className="retry-icon" aria-hidden="true">↻</span>
+                  <span className="retry-label">Tentar de novo</span>
+                </button>
               ) : isRemote ? (
                 <button
                   disabled={importingTracks.has(t.catalogId!)}
