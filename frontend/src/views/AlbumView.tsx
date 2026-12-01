@@ -117,9 +117,16 @@ export function AlbumView({ id }: { id: number }) {
               ),
             };
           });
-          // Garante que o player enxergue a faixa como pronta.
+          // Garante que o player enxergue a faixa como pronta e traz o erro, se falhou.
           api<TrackDto>(`/tracks/${trackId}`)
-            .then((t) => useLibrary.getState().upsert([t]))
+            .then((t) => {
+              useLibrary.getState().upsert([t]);
+              if (!mountedRef.current) return;
+              setData((prev) => prev && {
+                ...prev,
+                tracks: prev.tracks.map((x) => (x.id === trackId ? { ...x, error: t.error } : x)),
+              });
+            })
             .catch(() => {});
           return;
         }
@@ -315,8 +322,8 @@ export function AlbumView({ id }: { id: number }) {
                   {t.bitrateKbps && <span className="muted bitrate">{fmtBitrate(t.bitrateKbps)}</span>}
                 </>
               )}
-              {effectiveStatus === 'failed' && t.error && (
-                <span className="status failed" title={t.error}>
+              {effectiveStatus === 'failed' && (
+                <span className="status failed" title={t.error ?? undefined}>
                   Falhou
                 </span>
               )}
