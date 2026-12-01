@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import fsp from 'node:fs/promises';
+import path from 'node:path';
 import * as repo from '../repo.js';
 import { mediaUsage } from '../services/cleanup.js';
 import { clearDownloadQueue } from '../services/downloader.js';
@@ -30,7 +31,10 @@ libraryRouter.post('/wipe', async (req, res) => {
   clearDownloadQueue();
   const { filePaths, playlists, tracks } = repo.deleteAllLibrary();
   const safe = filePaths.map(resolveTrackFile).filter((p): p is string => !!p);
-  await Promise.all(safe.map((p) => fsp.rm(p, { force: true })));
+  const results = await Promise.allSettled(safe.map((p) => fsp.rm(p, { force: true })));
+  results.forEach((r, i) => {
+    if (r.status === 'rejected') console.error(`[wipe] não foi possível apagar ${path.basename(safe[i])}:`, r.reason);
+  });
   res.json({ playlists, tracks });
 });
 
