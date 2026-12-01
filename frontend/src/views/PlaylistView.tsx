@@ -242,7 +242,16 @@ export function PlaylistView({ id }: { id: number }) {
               {t.bitrateKbps && <span className="muted bitrate">{fmtBitrate(t.bitrateKbps)}</span>}
               <span className="muted">{fmtDuration(t.durationSeconds)}</span>
               {t.downloadStatus === 'failed' && (
-                <button disabled={retrying} title={t.error ?? undefined} onClick={() => retry([t.id])}>Tentar de novo</button>
+                <button
+                  className="retry-btn"
+                  disabled={retrying}
+                  aria-label="Tentar de novo"
+                  title={t.error ? `Tentar de novo (${t.error})` : 'Tentar de novo'}
+                  onClick={() => retry([t.id])}
+                >
+                  <span className="retry-icon" aria-hidden="true">↻</span>
+                  <span className="retry-label">Tentar de novo</span>
+                </button>
               )}
               <button onClick={() => remove(e.entryId)}>Remover</button>
             </SortableRow>

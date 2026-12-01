@@ -4,6 +4,7 @@ import { useLibrary } from './library';
 import { useNav, View } from './nav';
 import { useSidebarCollapsed, useUi } from './ui';
 import { useScreenSize } from './useMediaQuery';
+import { useKeyboardOpen } from './useKeyboardOpen';
 import { usePlayerStore } from './player/store';
 import { PlayerAudioConfig, playerControls, usePlayerAudio } from './player/usePlayerAudio';
 import { useTheme } from './theme';
@@ -131,6 +132,8 @@ function AuthenticatedApp() {
   const view = useNav((s) => s.view);
   const screen = useScreenSize();
   const sidebarCollapsed = useSidebarCollapsed();
+  // Celular: com o teclado aberto o player some (senão sobe junto e cobre metade da tela).
+  const keyboardOpen = useKeyboardOpen(screen === 'mobile');
 
   useEffect(() => {
     useUi.getState().setScreen(screen);
@@ -143,7 +146,7 @@ function AuthenticatedApp() {
 
   return (
     <div
-      className={`app screen-${screen} ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}
+      className={`app screen-${screen} ${sidebarCollapsed ? 'sidebar-collapsed' : ''} ${keyboardOpen ? 'keyboard-open' : ''}`}
     >
       <Sidebar />
       <div className="main-area">
