@@ -263,6 +263,32 @@ describe('API local do APK', () => {
     expect((await call('/api/tracks/retry', { method: 'POST', body: { trackIds: [] } })).status).toBe(400);
   });
 
+  it('retry ignora faixa pending (já na fila ou com backoff armado) e id inexistente', async () => {
+    const { db } = await import('../../../api/src/db');
+    const hit = ((await call('/api/library')).body.tracks as any[]).find((t) => t.title === 'Hit');
+    // 'pending' sem estar em `scheduled`: o retry não pode abrir uma segunda cadeia de tentativas.
+    db.prepare("UPDATE tracks SET download_status = 'pending', attempts = 2, error = 'x' WHERE id = ?").run(hit.id);
+    const callsBefore = exec.mock.calls.length;
+    const res = await call('/api/tracks/retry', { method: 'POST', body: { trackIds: [hit.id, 987654] } });
+    expect(res.status).toBe(202);
+    expect(res.body.tracks).toEqual([]);
+    expect(db.prepare('SELECT download_status, attempts, error FROM tracks WHERE id = ?').get(hit.id)).toEqual({ download_status: 'pending', attempts: 2, error: 'x' });
+    await new Promise((r) => setTimeout(r, 100));
+    expect(exec.mock.calls.length).toBe(callsBefore); // nada foi enfileirado
+    // volta ao normal para os testes seguintes
+    db.prepare("UPDATE tracks SET download_status = 'ready', attempts = 1, error = NULL WHERE id = ?").run(hit.id);
+  });
+
+  it('retry de várias faixas com falha zera tentativas e baixa todas', async () => {
+    const { db } = await import('../../../api/src/db');
+    const tracks = (await call('/api/library')).body.tracks as any[];
+    const ids = tracks.map((t) => t.id);
+    db.prepare(`UPDATE tracks SET download_status = 'failed', attempts = 3, error = 'sem rede' WHERE id IN (${ids.join(',')})`).run();
+    const res = await call('/api/tracks/retry', { method: 'POST', body: { trackIds: ids } });
+    expect(res.body.tracks.map((t: any) => t.id).sort()).toEqual([...ids].sort());
+    for (const id of ids) await vi.waitFor(async () => expect((await call(`/api/tracks/${id}`)).body).toMatchObject({ downloadStatus: 'ready', error: null }));
+  });
+
   it('lista primeiro a playlist tocada por último', async () => {
     const a = (await call('/api/playlists', { method: 'POST', body: { name: 'A' } })).body;
     const b = (await call('/api/playlists', { method: 'POST', body: { name: 'B' } })).body;
