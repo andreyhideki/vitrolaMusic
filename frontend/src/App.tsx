@@ -132,8 +132,8 @@ function AuthenticatedApp() {
   const view = useNav((s) => s.view);
   const screen = useScreenSize();
   const sidebarCollapsed = useSidebarCollapsed();
-  // Celular: com o teclado aberto o player some (senão sobe junto e cobre metade da tela).
-  const keyboardOpen = useKeyboardOpen(screen === 'mobile');
+  // Celular e tablet: com o teclado aberto o player some (senão sobe junto e cobre a tela).
+  const keyboardOpen = useKeyboardOpen(screen !== 'desktop');
 
   useEffect(() => {
     useUi.getState().setScreen(screen);
