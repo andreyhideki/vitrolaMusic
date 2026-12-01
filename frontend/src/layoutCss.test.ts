@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import css from './styles.css?raw';
-import app from './App.tsx?raw';
+// O frontend não tem @types/node, e `?raw` de CSS vem vazio no vitest: lê os arquivos pelo fs.
+// @ts-ignore
+const { readFileSync } = (await import('node:fs')) as { readFileSync: (u: URL, enc: string) => string };
+const css = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
+const app = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');
 
 describe('teclado aberto × player (A1, A4, A7)', () => {
   it('esconde o player e zera --player-h, sem depender de breakpoint (tablet em paisagem)', () => {
