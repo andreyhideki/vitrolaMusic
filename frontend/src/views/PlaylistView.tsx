@@ -91,7 +91,7 @@ export function PlaylistView({ id }: { id: number }) {
     load().then((d) => {
       if (cancelled || !d) return;
       const failed = [...new Set(d.entries.filter((e) => e.track.downloadStatus === 'failed').map((e) => e.track.id))];
-      if (failed.length > 0) retryDownloads(failed).catch(() => {});
+      if (failed.length > 0 && navigator.onLine !== false) retryDownloads(failed).catch(() => {});
     });
     loadSuggestions();
     return () => {
