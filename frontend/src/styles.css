@@ -1228,6 +1228,9 @@ input.range {
   /* "Tentar de novo" na linha da faixa vira só o ícone ↻. */
   .track .retry-btn { width: 40px; height: 40px; padding: 0; flex: none; border-radius: 50%; }
   .track .retry-btn .retry-label { display: none; }
+  /* Linha com falha: "Falhou", duração e botões descem para uma 2ª linha e o título fica legível. */
+  .track:has(.retry-btn) .info { flex: 1 1 calc(100% - 96px); }
+  .track:has(.retry-btn) .status.failed { margin-left: auto; }
 
   /* Menu: barra estreita à esquerda, só com ícones. */
   .app,
