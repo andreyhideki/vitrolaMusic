@@ -3,7 +3,7 @@ import { api, AppSettings, TrackDto } from './api';
 import { useLibrary } from './library';
 import { useNav, View } from './nav';
 import { useSidebarCollapsed, useUi } from './ui';
-import { useScreenSize } from './useMediaQuery';
+import { TOUCH_QUERY, useMediaQuery, useScreenSize } from './useMediaQuery';
 import { useKeyboardOpen } from './useKeyboardOpen';
 import { usePlayerStore } from './player/store';
 import { PlayerAudioConfig, playerControls, usePlayerAudio } from './player/usePlayerAudio';
@@ -132,8 +132,10 @@ function AuthenticatedApp() {
   const view = useNav((s) => s.view);
   const screen = useScreenSize();
   const sidebarCollapsed = useSidebarCollapsed();
-  // Celular e tablet: com o teclado aberto o player some (senão sobe junto e cobre a tela).
-  const keyboardOpen = useKeyboardOpen(screen !== 'desktop');
+  // Telas de toque: com o teclado aberto o player some (senão sobe junto e cobre a tela). Não dá
+  // para usar só a largura: o tablet em paisagem pode cair no layout de desktop.
+  const touch = useMediaQuery(TOUCH_QUERY);
+  const keyboardOpen = useKeyboardOpen(screen !== 'desktop' || touch);
 
   useEffect(() => {
     useUi.getState().setScreen(screen);

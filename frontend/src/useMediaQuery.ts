@@ -23,6 +23,9 @@ export function useMediaQuery(query: string): boolean {
   return value;
 }
 
+/** Tela de toque (celular/tablet), independente da largura: o Redmi Pad em paisagem passa de 1024px. */
+export const TOUCH_QUERY = '(pointer: coarse)';
+
 export type ScreenSize = 'mobile' | 'tablet' | 'desktop';
 
 export function useScreenSize(): ScreenSize {

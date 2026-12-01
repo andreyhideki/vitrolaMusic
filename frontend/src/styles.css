@@ -1203,15 +1203,16 @@ input.range {
 }
 .sidebar-backdrop { position: fixed; inset: 0; background: var(--overlay); z-index: 150; }
 
+/* Teclado virtual aberto (useKeyboardOpen, só em telas de toque): o player some e o conteúdo usa a
+   área toda. Só esconde: o <audio> continua tocando. Fica fora dos breakpoints porque o tablet em
+   paisagem pode ter mais de 1024px. */
+.app.keyboard-open { --player-h: 0px; }
+.app.keyboard-open .player { display: none; }
+.app.keyboard-open .notice-stack,
+.app.keyboard-open .pwa-toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 14px); }
+
 /* Tablet: menu recolhido (só ícones). */
 @media (max-width: 1024px) {
-  /* Teclado aberto (useKeyboardOpen, celular e tablet): o player some e o conteúdo usa a área
-     toda. Só esconde: o <audio> continua tocando. */
-  .app.keyboard-open { --player-h: 0px; }
-  .app.keyboard-open .player { display: none; }
-  .app.keyboard-open .notice-stack,
-  .app.keyboard-open .pwa-toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 14px); }
-
   .header img { width: 160px; height: 160px; }
   .header h1, .home-hero h1 { font-size: 32px; }
   .track .bitrate { display: none; }
