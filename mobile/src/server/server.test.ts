@@ -41,10 +41,14 @@ vi.mock('@capacitor/filesystem', () => ({
   },
 }));
 
+/** Quando definido, o download do yt-dlp espera esta promessa (simula um download em andamento). */
+let holdDownload: Promise<void> | null = null;
+
 const exec = vi.fn(async ({ cmd, args }: { cmd: string; args: string[] }) => {
   if (cmd === 'yt-dlp' && args[0] === '--version') return { exitCode: 0, stdout: '2026.10.26', stderr: '' };
   if (cmd === 'yt-dlp' && args.includes('-g')) return { exitCode: 0, stdout: 'https://stream.example/audio\n', stderr: '' };
   if (cmd === 'yt-dlp') {
+    if (holdDownload) await holdDownload;
     files.set(args[args.indexOf('-o') + 1], 'mp3-bytes');
     return { exitCode: 0, stdout: '', stderr: '' };
   }
@@ -121,6 +125,8 @@ beforeAll(async () => {
   };
 });
 
+// Atenção: os testes abaixo compartilham o mesmo banco e dependem da ordem (cada um usa o que o
+// anterior importou; o último apaga tudo). Ao inserir um teste novo, confira os que vêm depois.
 describe('API local do APK', () => {
   it('responde auth desligada, como AUTH_DISABLED', async () => {
     expect(await call('/api/auth/status')).toEqual({ status: 200, body: { authenticated: true, disabled: true } });
@@ -300,6 +306,28 @@ describe('API local do APK', () => {
     expect(wiped.body).toEqual({ playlists: 1, tracks: before.length });
     expect((await call('/api/library')).body).toEqual({ albums: [], tracks: [] });
     expect((await call('/api/playlists')).body).toEqual([]);
+    expect([...files.keys()].filter((f) => f.startsWith('/app/files/vitrola/media/'))).toEqual([]);
+  });
+
+  it('apagar tudo com um download em andamento não deixa arquivo órfão', async () => {
+    let release!: () => void;
+    holdDownload = new Promise<void>((r) => (release = r));
+    const callsBefore = exec.mock.calls.length;
+    try {
+      const imported = await call('/api/import/album', { method: 'POST', body: { catalogId: '10' } });
+      expect(imported.status).toBeLessThan(300);
+      // Espera o downloader chegar ao yt-dlp (preso na promessa) antes de apagar.
+      await vi.waitFor(() => expect(exec.mock.calls.slice(callsBefore).some(([a]) => a.cmd === 'yt-dlp' && !a.args.includes('-g') && a.args[0] !== '--version')).toBe(true));
+
+      const wiped = await call('/api/library/wipe', { method: 'POST', body: { confirm: true } });
+      expect(wiped.status).toBe(200);
+    } finally {
+      release();
+      holdDownload = null;
+    }
+    // Deixa o download terminar e descartar o arquivo.
+    await new Promise((r) => setTimeout(r, 200));
+    expect((await call('/api/library')).body).toEqual({ albums: [], tracks: [] });
     expect([...files.keys()].filter((f) => f.startsWith('/app/files/vitrola/media/'))).toEqual([]);
   });
 });
