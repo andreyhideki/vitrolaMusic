@@ -229,6 +229,48 @@ describe('API local do APK', () => {
     });
   });
 
+  it('tenta baixar de novo as faixas com falha ou sem arquivo (POST /api/tracks/retry)', async () => {
+    const { db } = await import('../../../api/src/db');
+    const tracks = (await call('/api/library')).body.tracks as any[];
+    const faixa = tracks.find((t) => t.title === 'Faixa #1');
+    const hit = tracks.find((t) => t.title === 'Hit');
+    await vi.waitFor(async () => expect((await call(`/api/tracks/${hit.id}`)).body.downloadStatus).toBe('ready'));
+
+    // Falha depois das 3 tentativas: o retry zera as tentativas, limpa o erro e baixa de novo.
+    db.prepare("UPDATE tracks SET download_status = 'failed', attempts = 3, error = 'sem rede' WHERE id = ?").run(hit.id);
+    const retried = await call('/api/tracks/retry', { method: 'POST', body: { trackIds: [hit.id, faixa.id] } });
+    expect(retried.status).toBe(202);
+    // "Faixa #1" está pronta e com o arquivo no disco: fica de fora.
+    expect(retried.body.tracks.map((t: any) => t.id)).toEqual([hit.id]);
+    expect(retried.body.tracks[0]).toMatchObject({ error: null });
+    await vi.waitFor(async () => expect((await call(`/api/tracks/${hit.id}`)).body).toMatchObject({ downloadStatus: 'ready', error: null }));
+    expect(db.prepare('SELECT attempts FROM tracks WHERE id = ?').get(hit.id)).toEqual({ attempts: 1 });
+
+    // "Pronta" mas o arquivo sumiu: volta para a fila e o arquivo é baixado de novo.
+    const file = '/app/files/vitrola/media/Banda - Disco - Faixa #1.mp3';
+    files.delete(file);
+    const missingFile = await call('/api/tracks/retry', { method: 'POST', body: { trackIds: [faixa.id] } });
+    expect(missingFile.body.tracks.map((t: any) => t.id)).toEqual([faixa.id]);
+    await vi.waitFor(() => expect(files.has(file)).toBe(true));
+    await vi.waitFor(async () => expect((await call(`/api/tracks/${faixa.id}`)).body.downloadStatus).toBe('ready'));
+
+    expect((await call('/api/tracks/retry', { method: 'POST', body: { trackIds: [] } })).status).toBe(400);
+  });
+
+  it('lista primeiro a playlist tocada por último', async () => {
+    const a = (await call('/api/playlists', { method: 'POST', body: { name: 'A' } })).body;
+    const b = (await call('/api/playlists', { method: 'POST', body: { name: 'B' } })).body;
+    const { db } = await import('../../../api/src/db');
+    // Criadas no mesmo segundo: deixa a ordem de criação explícita.
+    db.prepare("UPDATE playlists SET created_at = datetime('now', '-1 day')").run();
+    const names = async () => ((await call('/api/playlists')).body as any[]).map((p) => p.name);
+    expect(await names()).toEqual(['B', 'A', 'Rock 80']);
+    expect((await call(`/api/playlists/${a.id}/played`, { method: 'POST' })).status).toBe(204);
+    expect((await names())[0]).toBe('A');
+    expect((await call('/api/playlists/9999/played', { method: 'POST' })).status).toBe(404);
+    for (const p of [a, b]) await call(`/api/playlists/${p.id}`, { method: 'DELETE' });
+  });
+
   it('grava o banco no arquivo do app e recarrega', async () => {
     const { flushAll } = await import('./persist');
     await flushAll();
@@ -246,5 +288,18 @@ describe('API local do APK', () => {
     const track = (await call('/api/library')).body.tracks[0];
     expect((await call(`/api/tracks/${track.id}`, { method: 'DELETE' })).status).toBe(204);
     expect(files.has('/app/files/vitrola/media/Banda - Disco - Faixa #1.mp3')).toBe(false);
+  });
+
+  it('apaga a biblioteca inteira só com confirmação (POST /api/library/wipe)', async () => {
+    expect((await call('/api/library/wipe', { method: 'POST', body: {} })).status).toBe(400);
+    const before = (await call('/api/library')).body.tracks as any[];
+    expect(before.length).toBeGreaterThan(0);
+
+    const wiped = await call('/api/library/wipe', { method: 'POST', body: { confirm: true } });
+    expect(wiped.status).toBe(200);
+    expect(wiped.body).toEqual({ playlists: 1, tracks: before.length });
+    expect((await call('/api/library')).body).toEqual({ albums: [], tracks: [] });
+    expect((await call('/api/playlists')).body).toEqual([]);
+    expect([...files.keys()].filter((f) => f.startsWith('/app/files/vitrola/media/'))).toEqual([]);
   });
 });
