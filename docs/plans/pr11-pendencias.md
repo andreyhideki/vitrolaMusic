@@ -33,7 +33,7 @@ Fechar o PR #11 com três pendências achadas no teste do APK (Redmi Note 10S e 
 - Teclado aberto = há um campo de texto focado (`input` de texto/busca, `textarea`, `contenteditable`) **e** a altura visível (`visualViewport.height`, com `innerHeight` de reserva) caiu mais de ~150px abaixo da altura de referência.
 - Altura de referência = maior altura vista com nenhum campo focado, reiniciada ao girar a tela (`orientationchange`/mudança de `screen.orientation`).
 - Ouve `focusin`/`focusout` no `document` e `resize` do `visualViewport` e da `window`. Funciona igual no APK (WebView redimensionado) e no navegador (só o viewport visual encolhe).
-- Só vale com `useUi().screen === 'mobile'`; no tablet/desktop devolve sempre `false`.
+- Vale no celular, no tablet e em qualquer tela de toque (`screen !== 'desktop' || matchMedia('(pointer: coarse)')`): o Redmi Pad em paisagem tem ~1143px de CSS e cai no layout de desktop.
 - Os dois sinais juntos cobrem o caso em que o "voltar" do Android fecha o teclado sem tirar o foco do campo: a altura volta e o player reaparece.
 
 **F2. Recolher o player** — `frontend/src/App.tsx` + `frontend/src/styles.css`.
@@ -82,7 +82,7 @@ Como provocar falha: o downloader tenta 3 vezes (espera 5 s e 10 s entre elas) e
 A1. No APK, celular, com uma música tocando: ao focar o filtro da Início o teclado abre e o player some; a lista usa toda a altura acima do teclado. A música continua tocando.
 A2. Fechando o teclado pelo "voltar" do Android (campo ainda focado) ou tocando fora, o player volta em menos de ~300 ms, na mesma posição e com o mesmo estado.
 A3. Girar a tela com o teclado aberto e fechado não deixa o player escondido por engano.
-A4. Tablet (Redmi Pad) e desktop: o player nunca some ao digitar.
+A4. Tablet (Redmi Pad, inclusive em paisagem) e telas de toque: o player some com o teclado aberto e volta ao fechar; no desktop com mouse ele nunca some ao digitar.
 A5. Modo carro abre e fecha normalmente; o 🚗 do `Header` continua no celular.
 A6. Chrome do Android (navegador/PWA): o player não cobre a lista com o teclado aberto (escondido ou atrás do teclado, sem sobrar meia tela).
 A7. Avisos (`.notice-stack`) e o prompt de atualização do PWA não ficam flutuando no meio da tela com o teclado aberto.
