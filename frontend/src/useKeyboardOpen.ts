@@ -25,7 +25,7 @@ function orientation(): string {
  * `KEYBOARD_MIN_PX` em relação à altura de referência (a maior altura vista sem campo focado).
  * Vale no APK (o WebView é redimensionado) e no navegador (só o viewport visual encolhe).
  * Os dois sinais juntos cobrem o "voltar" do Android, que fecha o teclado sem tirar o foco.
- * Com `enabled` falso (desktop), sempre `false`.
+ * Com `enabled` falso (desktop sem tela de toque), sempre `false`.
  */
 export function useKeyboardOpen(enabled: boolean): boolean {
   const [open, setOpen] = useState(false);
