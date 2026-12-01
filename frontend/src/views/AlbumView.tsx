@@ -192,7 +192,7 @@ export function AlbumView({ id }: { id: number }) {
       startPolling(track.id);
       load();
     } catch (e) {
-      setError(errorMessage(e));
+      showNotice(errorMessage(e), 'error');
     } finally {
       setImportingTracks((prev) => {
         const next = new Set(prev);
@@ -230,7 +230,7 @@ export function AlbumView({ id }: { id: number }) {
       }
       notifiedRef.current = false; // avisa de novo se voltar a falhar
     } catch (e) {
-      if (mountedRef.current) setError(errorMessage(e));
+      if (mountedRef.current) showNotice(errorMessage(e), 'error');
     } finally {
       if (mountedRef.current) setRetrying(false);
     }

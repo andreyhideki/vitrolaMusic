@@ -46,7 +46,11 @@ function watchTrack(id: string): void {
         watching.delete(id);
         return;
       }
-    } catch {
+    } catch (e) {
+      if ((e as { status?: number }).status === 404) {
+        watching.delete(id); // faixa apagada: não adianta continuar perguntando
+        return;
+      }
       // falha temporária: tenta de novo no próximo ciclo
     }
     setTimeout(tick, POLL_MS);
