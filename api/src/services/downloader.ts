@@ -125,8 +125,10 @@ async function run(trackId: number): Promise<void> {
     const bitrateKbps = await getAudioBitrate(dest);
     const loudnessLufs = await getLoudness(dest);
 
-    db.prepare("UPDATE tracks SET download_status = 'ready', file_path = ?, bitrate_kbps = ?, loudness_lufs = ?, error = NULL WHERE id = ?")
+    const done = db.prepare("UPDATE tracks SET download_status = 'ready', file_path = ?, bitrate_kbps = ?, loudness_lufs = ?, error = NULL WHERE id = ?")
       .run(dest, bitrateKbps, loudnessLufs, trackId);
+    // Apagada durante a medição (ex.: "Apagar tudo"): o UPDATE não pegou nenhuma linha, então o arquivo ficou órfão.
+    if (done.changes === 0) await fs.rm(dest, { force: true });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Erro desconhecido';
     const row = db.prepare('SELECT attempts FROM tracks WHERE id = ?').get(trackId) as { attempts: number } | undefined;
@@ -143,15 +145,16 @@ async function run(trackId: number): Promise<void> {
 }
 
 /**
- * Tenta baixar de novo as faixas que não estão no disco (falhas, pendentes e "prontas" sem arquivo),
- * zerando as tentativas. Faixas já na fila ou com o arquivo presente são ignoradas.
+ * Tenta baixar de novo as faixas que não estão no disco (falhas e "prontas" sem arquivo),
+ * zerando as tentativas. Faixas `pending` são ignoradas: já estão na fila ou com o timer de backoff
+ * armado, e enfileirar de novo abriria uma segunda cadeia de tentativas. Faixas com o arquivo presente também.
  * Devolve os ids enfileirados.
  */
 export async function retryDownloads(trackIds: number[]): Promise<number[]> {
   const queued: number[] = [];
   for (const id of trackIds) {
     const row = repo.getTrackFile(id);
-    if (!row || scheduled.has(id)) continue;
+    if (!row || scheduled.has(id) || row.download_status === 'pending') continue;
     if (row.download_status === 'ready') {
       const file = row.file_path ? resolveTrackFile(row.file_path) : null;
       const exists = file ? await fs.access(file).then(() => true, () => false) : false;
