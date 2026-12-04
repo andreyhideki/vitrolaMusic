@@ -687,8 +687,41 @@ export function updatePlaylist(id: number, fields: { name?: string; description?
     updated_at = datetime('now') WHERE id = ?`).run(fields.name ?? null, fields.description ?? null, id);
 }
 
-export function deletePlaylist(id: number): void {
-  db.prepare('DELETE FROM playlists WHERE id = ?').run(id);
+/**
+ * Exclui a playlist e guarda o `uid` com a data (`deleted_playlists`), para a exclusão chegar
+ * aos outros aparelhos pelo arquivo de playlists. `deletedAt` vem do arquivo quando a exclusão
+ * foi feita em outro aparelho.
+ */
+export function deletePlaylist(id: number, deletedAt?: string): void {
+  db.transaction(() => {
+    const row = db.prepare('SELECT uid FROM playlists WHERE id = ?').get(id) as { uid: string | null } | undefined;
+    if (row?.uid) recordDeletedPlaylist(row.uid, deletedAt ?? null);
+    db.prepare('DELETE FROM playlists WHERE id = ?').run(id);
+  })();
+}
+
+/** Guarda a exclusão (fica a data mais recente, se já havia uma). `null` = agora. */
+export function recordDeletedPlaylist(uid: string, deletedAt: string | null): void {
+  db.prepare(`
+    INSERT INTO deleted_playlists (uid, deleted_at) VALUES (?, COALESCE(?, datetime('now')))
+    ON CONFLICT(uid) DO UPDATE SET deleted_at = MAX(deleted_at, excluded.deleted_at)`).run(uid, deletedAt);
+}
+
+export function deletedPlaylists(): { uid: string; deleted_at: string }[] {
+  return db.prepare('SELECT uid, deleted_at FROM deleted_playlists ORDER BY deleted_at, uid').all() as {
+    uid: string;
+    deleted_at: string;
+  }[];
+}
+
+export function deletedPlaylistAt(uid: string): string | null {
+  const row = db.prepare('SELECT deleted_at FROM deleted_playlists WHERE uid = ?').get(uid) as { deleted_at: string } | undefined;
+  return row?.deleted_at ?? null;
+}
+
+/** A playlist voltou (editada depois da exclusão em outro aparelho): esquece a exclusão. */
+export function forgetDeletedPlaylist(uid: string): void {
+  db.prepare('DELETE FROM deleted_playlists WHERE uid = ?').run(uid);
 }
 
 /**

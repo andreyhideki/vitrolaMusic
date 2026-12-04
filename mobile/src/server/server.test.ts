@@ -428,4 +428,41 @@ describe('API local do APK', () => {
 
     expect((await call('/api/playlists/import', { method: 'POST', body: { playlists: [] } })).status).toBe(400);
   });
+
+  it('leva a exclusão de playlist para o outro aparelho sem trazê-la de volta', async () => {
+    const created = (await call('/api/playlists', { method: 'POST', body: { name: 'Some' } })).body;
+    const before = (await call('/api/playlists/export')).body; // cópia do "outro aparelho", com a playlist
+    const some = before.playlists.find((p: any) => p.name === 'Some');
+    expect(before.deletedPlaylists.some((d: any) => d.uid === some.uid)).toBe(false);
+
+    await call(`/api/playlists/${created.id}`, { method: 'DELETE' });
+    const after = (await call('/api/playlists/export')).body;
+    expect(after.playlists.some((p: any) => p.uid === some.uid)).toBe(false);
+    const tombstone = after.deletedPlaylists.find((d: any) => d.uid === some.uid);
+    expect(Date.parse(tombstone.deletedAt)).toBeGreaterThanOrEqual(Date.parse(some.updatedAt));
+
+    // A cópia antiga do outro aparelho não traz a playlist de volta.
+    expect((await call('/api/playlists/import', { method: 'POST', body: before })).body).toMatchObject({ created: 0 });
+    expect((await call('/api/playlists')).body.some((p: any) => p.name === 'Some')).toBe(false);
+
+    // Se o outro aparelho alterou depois da exclusão, a playlist volta.
+    const edited = { ...before, playlists: [{ ...some, name: 'Some editada', updatedAt: new Date(Date.now() + 60_000).toISOString() }] };
+    expect((await call('/api/playlists/import', { method: 'POST', body: edited })).body).toMatchObject({ created: 1 });
+    const back = (await call('/api/playlists')).body.find((p: any) => p.name === 'Some editada');
+    expect(back).toBeTruthy();
+    expect((await call('/api/playlists/export')).body.deletedPlaylists.some((d: any) => d.uid === some.uid)).toBe(false);
+
+    // Excluída no outro aparelho depois: apaga aqui também.
+    const later = new Date(Date.now() + 120_000).toISOString();
+    const removal = { format: 'vitrola-playlists', version: 1, playlists: [], deletedPlaylists: [{ uid: some.uid, deletedAt: later }] };
+    expect((await call('/api/playlists/import', { method: 'POST', body: removal })).body).toMatchObject({ deleted: 1 });
+    expect((await call('/api/playlists')).body.some((p: any) => p.id === back.id)).toBe(false);
+
+    // Exclusão mais antiga que a última alteração local não apaga.
+    const kept = (await call('/api/playlists', { method: 'POST', body: { name: 'Fica' } })).body;
+    const keptUid = (await call('/api/playlists/export')).body.playlists.find((p: any) => p.name === 'Fica').uid;
+    const old = { ...removal, deletedPlaylists: [{ uid: keptUid, deletedAt: '2020-01-01T00:00:00Z' }] };
+    expect((await call('/api/playlists/import', { method: 'POST', body: old })).body).toMatchObject({ deleted: 0 });
+    expect((await call('/api/playlists')).body.some((p: any) => p.id === kept.id)).toBe(true);
+  });
 });
