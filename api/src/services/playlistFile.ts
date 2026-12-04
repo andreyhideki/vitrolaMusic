@@ -7,6 +7,10 @@
  * aparelho que importa cadastrar as faixas sem consultar o catálogo uma a uma; os detalhes
  * do álbum (gênero, ano, número da faixa) chegam depois, em segundo plano. As músicas não
  * vão no arquivo: o aparelho que importa as baixa pela fila normal.
+ *
+ * As playlists excluídas vão em `deletedPlaylists` (`uid` + data), para a exclusão chegar aos
+ * outros aparelhos em vez de a cópia deles trazer a playlist de volta. Arquivos sem esse campo
+ * (exportados antes dele) continuam válidos.
  */
 import * as repo from '../repo.js';
 import { HttpError } from '../http.js';
@@ -18,6 +22,7 @@ export const PLAYLIST_FILE_VERSION = 1;
 
 const MAX_PLAYLISTS = 2000;
 const MAX_TRACKS_PER_PLAYLIST = 5000;
+const MAX_DELETED = 20000;
 
 export interface PlaylistFileTrack {
   extId: string;
@@ -38,11 +43,17 @@ export interface PlaylistFilePlaylist {
   tracks: PlaylistFileTrack[];
 }
 
+export interface PlaylistFileDeleted {
+  uid: string;
+  deletedAt: string;
+}
+
 export interface PlaylistFile {
   format: typeof PLAYLIST_FILE_FORMAT;
   version: number;
   exportedAt: string;
   playlists: PlaylistFilePlaylist[];
+  deletedPlaylists: PlaylistFileDeleted[];
 }
 
 export interface PlaylistImportResult {
@@ -52,6 +63,8 @@ export interface PlaylistImportResult {
   updated: number;
   /** Playlists iguais ou mais novas neste aparelho (ficam como estão). */
   unchanged: number;
+  /** Playlists excluídas em outro aparelho e apagadas neste. */
+  deleted: number;
   /** Faixas que ainda não estavam baixadas e entraram na fila. */
   queued: number;
   /** Faixas sem identificador do catálogo (não dá para baixar em outro aparelho). */
@@ -91,22 +104,50 @@ export function exportPlaylists(): PlaylistFile {
       updatedAt: toIso(p.updated_at),
       tracks: byPlaylist.get(p.id) ?? [],
     })),
+    deletedPlaylists: repo.deletedPlaylists().map((d) => ({ uid: d.uid, deletedAt: toIso(d.deleted_at) })),
   };
 }
 
 /**
  * Importa o arquivo neste aparelho. Para cada playlist do arquivo: se não existe aqui (pelo
  * `uid` ou, nas do catálogo, pelo `extId`), cria; se existe e a do arquivo é mais nova
- * (`updatedAt`), substitui nome, descrição e faixas; senão, deixa como está. Nunca apaga
- * playlists. As faixas que faltam são cadastradas e entram na fila de downloads.
+ * (`updatedAt`), substitui nome, descrição e faixas; senão, deixa como está. As faixas que
+ * faltam são cadastradas e entram na fila de downloads.
+ *
+ * Exclusões: a playlist excluída em outro aparelho é apagada aqui se não foi alterada depois
+ * da exclusão (vence a data mais recente, como na edição); e uma playlist do arquivo que foi
+ * excluída aqui depois da última alteração dela não volta.
  */
 export function importPlaylists(input: unknown): PlaylistImportResult {
   const file = parsePlaylistFile(input);
-  const result: PlaylistImportResult = { created: 0, updated: 0, unchanged: 0, queued: 0, skipped: 0 };
+  const result: PlaylistImportResult = { created: 0, updated: 0, unchanged: 0, deleted: 0, queued: 0, skipped: 0 };
   const albums = new Set<string>();
   const toDownload = new Set<number>();
 
+  // Exclusões primeiro: pelo uid só (uma playlist do catálogo excluída e importada de novo
+  // ganha outro uid, e essa não deve ser apagada).
+  for (const d of file.deletedPlaylists) {
+    const deletedAt = toSqlite(d.deletedAt);
+    const local = repo.findPlaylistForFile(d.uid, null);
+    if (!local) {
+      repo.recordDeletedPlaylist(d.uid, deletedAt);
+    } else if (local.updated_at <= deletedAt) {
+      repo.deletePlaylist(local.id, deletedAt);
+      result.deleted++;
+    }
+    // Alterada aqui depois da exclusão: fica, e a exclusão não é guardada.
+  }
+
   for (const p of file.playlists) {
+    const deletedAt = repo.deletedPlaylistAt(p.uid);
+    if (deletedAt !== null) {
+      if (toSqlite(p.updatedAt) <= deletedAt) {
+        result.unchanged++;
+        continue;
+      }
+      // Alterada no outro aparelho depois da exclusão: volta.
+      repo.forgetDeletedPlaylist(p.uid);
+    }
     const local = repo.findPlaylistForFile(p.uid, p.extId);
     if (local && toSqlite(p.updatedAt) <= local.updated_at) {
       result.unchanged++;
@@ -204,6 +245,8 @@ export function parsePlaylistFile(input: unknown): PlaylistFile {
     bad('versão mais nova que este app; atualize o Vitrola');
   }
   if (!Array.isArray(input.playlists) || input.playlists.length > MAX_PLAYLISTS) bad('lista de playlists');
+  const rawDeleted = input.deletedPlaylists ?? [];
+  if (!Array.isArray(rawDeleted) || rawDeleted.length > MAX_DELETED) bad('lista de playlists excluídas');
 
   const uids = new Set<string>();
   const playlists = input.playlists.map((raw, i): PlaylistFilePlaylist => {
@@ -238,10 +281,16 @@ export function parsePlaylistFile(input: unknown): PlaylistFile {
     };
   });
 
+  const deletedPlaylists = rawDeleted.map((raw, i): PlaylistFileDeleted => {
+    if (!isObject(raw)) bad(`playlist excluída ${i + 1}`);
+    return { uid: text(raw.uid, 'uid', 64), deletedAt: date(raw.deletedAt, 'deletedAt') };
+  });
+
   return {
     format: PLAYLIST_FILE_FORMAT,
     version: input.version,
     exportedAt: typeof input.exportedAt === 'string' ? input.exportedAt : '',
     playlists,
+    deletedPlaylists,
   };
 }

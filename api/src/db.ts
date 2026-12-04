@@ -88,6 +88,13 @@ CREATE TABLE IF NOT EXISTS settings (
 
 -- Cópia da lista de faixas do catálogo externo de cada álbum (salva na importação). A tela
 -- do álbum usa esta cópia em vez de consultar o catálogo pela rede a cada abertura.
+-- Playlists excluídas (pelo uid), para o arquivo de playlists e a sincronização levarem a
+-- exclusão aos outros aparelhos: sem isso, a cópia do outro aparelho traria a playlist de volta.
+CREATE TABLE IF NOT EXISTS deleted_playlists (
+  uid TEXT PRIMARY KEY,
+  deleted_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS album_catalog (
   album_id INTEGER PRIMARY KEY REFERENCES albums(id) ON DELETE CASCADE,
   tracks_json TEXT NOT NULL,

@@ -89,12 +89,45 @@ Conclusão: mesmo uma biblioteca grande fica **na casa de 1 MB**. Um único JSON
 - Sincronizar: ao abrir o app, ao salvar/alterar playlist (com debounce) e por um botão "Sincronizar agora" nas Configurações (seção "Conta Google", escondida se não houver client ID configurado).
 - Client IDs públicos em `frontend/.env` (`VITE_GOOGLE_CLIENT_ID`); não são segredo, mas não vão para o repositório.
 
-### Próximos passos, se for adiante
+### Já feito (12/2026)
 
-Feito (12/2026): coluna `uid` nas playlists, `updated_at` atualizado em toda alteração e o arquivo de playlists com exportar/importar nas Configurações (`api/src/services/playlistFile.ts`; formato e regra de mescla no `AGENTS.md`). O formato real ficou um pouco diferente do rascunho acima: `format: "vitrola-playlists"`, e cada faixa leva `artist` e `album` como objetos com `extId` (para cadastrar a faixa sem consultar o catálogo).
+- Coluna `uid` nas playlists e `updated_at` atualizado em toda alteração.
+- Arquivo de playlists com exportar/importar nas Configurações (`api/src/services/playlistFile.ts`; formato e regra de mescla no `AGENTS.md`). O formato real ficou um pouco diferente do rascunho acima: `format: "vitrola-playlists"`, cada faixa leva `artist` e `album` como objetos com `extId`, e as exclusões vão numa lista à parte (`deletedPlaylists: [{ uid, deletedAt }]`, tabela `deleted_playlists`), em vez de `deleted: true` em cada playlist.
+- Confirmado na documentação do Google: `drive.appdata` é escopo **recomendado e não sensível**; no Android, a Authorization API (`Identity.getAuthorizationClient(...).authorize()`, `play-services-auth`) devolve o token de acesso direto no aparelho, sem servidor.
 
-Falta:
+### Plano de implementação
 
-1. Criar o projeto no Google Cloud, a tela de consentimento em modo Teste e os clientes OAuth (Web para `localhost`, Android para o APK). Depende do dono do projeto.
-2. Exclusões: hoje a importação nunca apaga. Para a sincronização, guardar as playlists excluídas (`uid` + data) e levar no arquivo (`deleted: true`), senão uma playlist apagada num aparelho volta pelo outro.
-3. Login com o Google (Google Identity Services no navegador; login nativo no APK) e a sincronização com o arquivo na pasta `appDataFolder` do Drive: ao entrar, baixa o arquivo e importa (`importPlaylists`); depois de cada alteração (com espera) e ao abrir o app, exporta, mescla com o da nuvem e grava.
+**Sincronização = importar o arquivo da nuvem + exportar o local.** Como a importação já mescla (vence o `updatedAt`/`deletedAt` mais recente, por `uid`), depois de importar o arquivo da nuvem o banco local fica com o resultado da mescla, e o export dele é o novo arquivo da nuvem. Não precisa de lógica de mescla nova.
+
+Ciclo (`frontend/src/googleSync.ts`, roda no frontend, igual no navegador e no APK):
+
+1. Pede o token (`platform.google.getToken()`).
+2. Procura `vitrola-playlists.json` na `appDataFolder` (`GET drive/v3/files?spaces=appDataFolder&q=name='vitrola-playlists.json'&fields=files(id,headRevisionId)`).
+3. Se existe, baixa (`alt=media`) e manda para `POST /api/playlists/import`.
+4. `GET /api/playlists/export` e grava no Drive (cria com upload multipart e `parents: ['appDataFolder']`, ou atualiza com `PATCH upload/drive/v3/files/:id?uploadType=media`). Antes de gravar, confere se o `headRevisionId` mudou (outro aparelho gravou no meio); se mudou, repete o ciclo (até 3 vezes).
+5. Mostra o resumo como hoje (`created`/`updated`/`deleted`/`queued`), só quando algo mudou.
+
+Quando sincronizar:
+
+- Ao entrar com a conta (primeira vez no aparelho: traz as playlists e enfileira os downloads).
+- Ao abrir o app e ao voltar para ele (`resume` no APK, `visibilitychange` no navegador), no máximo 1×/min.
+- Depois de alterar playlists, com espera de ~10 s: o helper `api()` avisa o `googleSync` depois de requisições que mudam playlists (`/playlists*` menos `/played`, `/tracks/delete`, `DELETE /tracks/:id`, `DELETE /albums/:id`, `/import/playlist`, `/library/wipe`).
+- Botão "Sincronizar agora".
+
+Login por plataforma (`platform.google`: `signIn()`, `getToken({ interactive })`, `signOut()`):
+
+- **APK:** plugin nativo próprio (`GooglePlugin.java`, como os outros do app, sem plugin de terceiros), com `com.google.android.gms:play-services-auth`. `authorize()` com o escopo `drive.appdata`: na primeira vez abre a escolha da conta e o consentimento; depois devolve o token sem tela. Sair: `revokeAccess()`. Não precisa do client ID no código: o Google reconhece o app pelo pacote + SHA-1 cadastrados no cliente "Android".
+- **Navegador (`http://localhost:5173`):** Google Identity Services (`accounts.google.com/gsi/client`, carregado só quando há `VITE_GOOGLE_CLIENT_ID`), token client. O token vale 1 h e só fica em memória; renovar abre um popup, que o navegador só deixa abrir com um clique. Então, sem token válido, a sincronização automática espera e as Configurações mostram "Sincronizar agora" (que renova com `login_hint` = e-mail salvo).
+- **Navegador pela rede (IP):** a seção não aparece (o Google não aceita IP como origem).
+- A conta escolhida (e-mail e nome, de `drive/v3/about?fields=user`) fica salva no aparelho (`localStorage`); o token nunca vai para a API nem para o banco.
+
+Interface (Configurações → "Conta Google", escondida sem client ID no navegador e fora de `localhost`): "Entrar com o Google" → mostra a conta, a hora da última sincronização, "Sincronizar agora" e "Sair (as playlists ficam neste aparelho)".
+
+Decisões a tomar na implementação:
+
+- **"Apagar biblioteca" com conta ligada:** hoje o wipe não registra exclusões, então a próxima sincronização traz as playlists de volta e baixa tudo de novo. Proposta: o modal avisa isso e oferece "Sair da conta também".
+- **Docker com vários navegadores:** o banco é um só, mas a conta fica em cada navegador. Para uso pessoal (1 conta) não importa; se precisar, mover a conta para `settings` da API.
+
+Pré-requisito (dono do projeto): projeto no Google Cloud, Drive API ativada, tela de consentimento em modo Teste com o escopo `drive.appdata` e os usuários de teste, cliente OAuth "Web" (origem `http://localhost:5173`, client ID em `frontend/.env` → `VITE_GOOGLE_CLIENT_ID`) e cliente "Android" (`app.vitrola.music` + SHA-1 do `debug.keystore`).
+
+Ordem: (1) pré-requisito; (2) `googleSync.ts` + login no navegador, testado no PC; (3) plugin nativo e teste no Redmi; (4) `AGENTS.md` e tirar este item daqui.

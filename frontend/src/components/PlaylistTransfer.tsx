@@ -8,6 +8,7 @@ interface ImportResult {
   created: number;
   updated: number;
   unchanged: number;
+  deleted: number;
   queued: number;
   skipped: number;
 }
@@ -28,7 +29,8 @@ function summary(r: ImportResult): string {
   const parts: string[] = [];
   if (r.created) parts.push(`${plural(r.created, 'playlist nova', 'playlists novas')}`);
   if (r.updated) parts.push(`${plural(r.updated, 'atualizada', 'atualizadas')}`);
-  if (!r.created && !r.updated) parts.push('nenhuma playlist nova ou mais recente no arquivo');
+  if (r.deleted) parts.push(`${plural(r.deleted, 'excluída', 'excluídas')} (como no outro aparelho)`);
+  if (!r.created && !r.updated && !r.deleted) parts.push('nenhuma playlist nova ou mais recente no arquivo');
   if (r.queued) parts.push(`${plural(r.queued, 'música', 'músicas')} na fila para baixar`);
   if (r.skipped) parts.push(`${plural(r.skipped, 'música', 'músicas')} sem identificação do catálogo (ignoradas)`);
   return `Playlists importadas: ${parts.join(', ')}.`;
