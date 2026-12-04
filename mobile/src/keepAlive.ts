@@ -7,6 +7,7 @@ import { Capacitor } from '@capacitor/core';
 import { usePlayback } from '../../frontend/src/player/playback';
 import { usePlayerStore } from '../../frontend/src/player/store';
 import { Vitrola } from './native';
+import { askOnceForDownloads } from './background';
 
 const CHECK_MS = 3000;
 /**
@@ -40,6 +41,7 @@ export function startKeepAlive(pendingDownloads: () => number): void {
 
   const batch = new DownloadBatch();
   let last = '';
+  let wasDownloading = false;
   let pausedAt = 0;
   const mediaActive = () => {
     if (usePlayback.getState().playing) {
@@ -61,6 +63,9 @@ export function startKeepAlive(pendingDownloads: () => number): void {
     };
     const key = `${state.playing}|${current}|${total}`;
     if (key === last) return;
+    // Começou uma leva: pede (uma vez) para o sistema não limitar o app em segundo plano.
+    if (state.downloading && !wasDownloading) void askOnceForDownloads();
+    wasDownloading = state.downloading;
     last = key;
     Vitrola.setKeepAlive(state).catch((err) => console.error('Falha no serviço em primeiro plano', err));
   };

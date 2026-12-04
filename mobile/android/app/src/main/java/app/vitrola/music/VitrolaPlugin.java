@@ -3,6 +3,10 @@ package app.vitrola.music;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.net.Uri;
+import android.os.Build;
+import android.os.PowerManager;
+import android.provider.Settings;
 import android.util.Log;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.JSArray;
@@ -91,6 +95,7 @@ public class VitrolaPlugin extends Plugin {
                 for (int i = 0; i < rawArgs.length(); i++) args.add(rawArgs.getString(i));
                 awaitReady();
 
+                long started = System.currentTimeMillis();
                 JSObject result;
                 switch (cmd) {
                     case "yt-dlp":
@@ -104,6 +109,9 @@ public class VitrolaPlugin extends Plugin {
                         call.reject("Programa não disponível: " + cmd);
                         return;
                 }
+                // Tempo do programa em si; comparado com o log do JS ("Download #... pronto em"),
+                // mostra quanto se perde esperando o WebView em segundo plano.
+                Log.i(TAG, "exec " + cmd + " " + (System.currentTimeMillis() - started) + " ms");
                 call.resolve(result);
             } catch (Exception e) {
                 Log.e(TAG, "exec " + cmd + " falhou", e);
@@ -299,6 +307,62 @@ public class VitrolaPlugin extends Plugin {
             // Android 12+ pode recusar iniciar o serviço com o app em segundo plano.
             call.reject("Não foi possível iniciar o serviço em primeiro plano: " + e.getMessage());
         }
+    }
+
+    // ---------- segundo plano / bateria ----------
+
+    /** O app está fora da otimização de bateria (o Android não limita rede e CPU em segundo plano)? */
+    @PluginMethod
+    public void getBackgroundStatus(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("unrestricted", isIgnoringBatteryOptimizations());
+        call.resolve(r);
+    }
+
+    /**
+     * Abre o pedido do sistema "Permitir que o app seja executado sempre em segundo plano?".
+     * Se a ROM não tiver esse diálogo, abre a lista de otimização de bateria.
+     */
+    @PluginMethod
+    public void requestUnrestrictedBackground(PluginCall call) {
+        Context ctx = getContext();
+        JSObject r = new JSObject();
+        if (Build.VERSION.SDK_INT < 23 || isIgnoringBatteryOptimizations()) {
+            r.put("unrestricted", true);
+            call.resolve(r);
+            return;
+        }
+        try {
+            Intent i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + ctx.getPackageName()));
+            getActivity().startActivity(i);
+        } catch (Exception e) {
+            try {
+                getActivity().startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+            } catch (Exception ignored) {
+                // Sem nenhuma das telas: o JS sugere abrir as informações do app.
+            }
+        }
+        r.put("unrestricted", false);
+        call.resolve(r);
+    }
+
+    /** Informações do app (MIUI/HyperOS: "Economia de bateria → Sem restrições" e "Início automático"). */
+    @PluginMethod
+    public void openAppSettings(PluginCall call) {
+        Context ctx = getContext();
+        try {
+            Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.getPackageName()));
+            getActivity().startActivity(i);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Não foi possível abrir as informações do app: " + e.getMessage());
+        }
+    }
+
+    private boolean isIgnoringBatteryOptimizations() {
+        if (Build.VERSION.SDK_INT < 23) return true;
+        PowerManager pm = (PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
+        return pm != null && pm.isIgnoringBatteryOptimizations(getContext().getPackageName());
     }
 
     @Override

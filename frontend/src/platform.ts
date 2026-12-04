@@ -18,6 +18,17 @@ export interface PlatformHooks {
    * no servidor; atualiza instalando outro APK.
    */
   nativeApp?: boolean;
+  /** Restrições de segundo plano do sistema (APK: otimização de bateria do Android). */
+  background?: BackgroundHooks;
+}
+
+export interface BackgroundHooks {
+  /** O sistema deixa o app rodar sem limitar rede e processador em segundo plano? */
+  isUnrestricted(): Promise<boolean>;
+  /** Pede ao sistema para liberar (abre o diálogo do Android). */
+  requestUnrestricted(): Promise<void>;
+  /** Abre as informações do app, para ajustes que só existem lá (ex.: MIUI "Economia de bateria"). */
+  openAppSettings(): Promise<void>;
 }
 
 export interface CarState {

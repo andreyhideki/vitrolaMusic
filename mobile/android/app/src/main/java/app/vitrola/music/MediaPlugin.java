@@ -65,6 +65,7 @@ public class MediaPlugin extends Plugin {
             JSObject data = new JSObject();
             data.put("action", action);
             data.put("positionMs", pos);
+            MainActivity.wakeWebView();
             notifyListeners("action", data);
         });
         ContextCompat.registerReceiver(ctx, noisyReceiver, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY), ContextCompat.RECEIVER_NOT_EXPORTED);
@@ -164,6 +165,7 @@ public class MediaPlugin extends Plugin {
         if (found != carConnected || !name.equals(carName)) {
             carConnected = found;
             carName = name;
+            MainActivity.wakeWebView();
             notifyListeners("carChanged", carState());
         }
     }

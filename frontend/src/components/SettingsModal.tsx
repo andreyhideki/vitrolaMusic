@@ -13,6 +13,7 @@ import { ConfirmModal } from './ConfirmModal';
 import { useLibrary } from '../library';
 import { useNav } from '../nav';
 import { plural } from '../format';
+import { BackgroundDownloads } from './BackgroundDownloads';
 import { useBackHandler } from '../backButton';
 import { APP_VERSION, AppVersion, fetchServerVersion, forceUpdate, formatVersion, sameVersion } from '../version';
 
@@ -223,6 +224,8 @@ export function SettingsModal({ open, onClose }: Props) {
               </p>
             </div>
           )}
+
+          <BackgroundDownloads />
 
           <div className="form-group">
             <label htmlFor="cleanup-days">
