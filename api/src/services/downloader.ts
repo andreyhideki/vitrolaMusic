@@ -103,8 +103,19 @@ async function run(trackId: number): Promise<void> {
 
   db.prepare("UPDATE tracks SET download_status = 'downloading', attempts = attempts + 1 WHERE id = ?").run(trackId);
 
+  // Tempo de cada etapa, no log: mostra onde o download perde tempo (ex.: APK em segundo plano).
+  const steps: string[] = [];
+  let mark = Date.now();
+  const started = mark;
+  const step = (name: string) => {
+    const now = Date.now();
+    steps.push(`${name} ${((now - mark) / 1000).toFixed(1)}s`);
+    mark = now;
+  };
+
   try {
     const source = await findSource({ id: trackId, title: track.title, artistName: track.artistName });
+    step('fonte');
     if (!source) throw new Error('Nenhuma fonte de áudio encontrada para a faixa');
 
     const fileName = sanitizeFileName(`${track.artistName} - ${track.albumTitle} - ${track.title}`);
@@ -121,14 +132,18 @@ async function run(trackId: number): Promise<void> {
     if (isTmpExternal(source)) {
       await fs.rm(source, { force: true });
     }
+    step('cópia');
 
     const bitrateKbps = await getAudioBitrate(dest);
+    step('bitrate');
     const loudnessLufs = await getLoudness(dest);
+    step('loudness');
 
     const done = db.prepare("UPDATE tracks SET download_status = 'ready', file_path = ?, bitrate_kbps = ?, loudness_lufs = ?, error = NULL WHERE id = ?")
       .run(dest, bitrateKbps, loudnessLufs, trackId);
     // Apagada durante a medição (ex.: "Apagar tudo"): o UPDATE não pegou nenhuma linha, então o arquivo ficou órfão.
     if (done.changes === 0) await fs.rm(dest, { force: true });
+    else console.log(`Download #${trackId} pronto em ${((Date.now() - started) / 1000).toFixed(1)}s (${steps.join(', ')}): ${track.title}`);
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Erro desconhecido';
     const row = db.prepare('SELECT attempts FROM tracks WHERE id = ?').get(trackId) as { attempts: number } | undefined;

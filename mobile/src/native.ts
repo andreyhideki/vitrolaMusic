@@ -25,6 +25,12 @@ export interface VitrolaPlugin {
     downloadCurrent?: number;
     downloadTotal?: number;
   }): Promise<void>;
+  /** O app está fora da otimização de bateria (downloads seguem no ritmo normal em segundo plano)? */
+  getBackgroundStatus(): Promise<{ unrestricted: boolean }>;
+  /** Abre o pedido do sistema para o app rodar sem restrição em segundo plano. */
+  requestUnrestrictedBackground(): Promise<{ unrestricted: boolean }>;
+  /** Abre as informações do app (MIUI: "Economia de bateria" e "Início automático"). */
+  openAppSettings(): Promise<void>;
   /** Atualiza o yt-dlp (o YouTube muda com frequência). */
   updateYtDlp(): Promise<{ status: string; version: string }>;
   addListener(event: 'execOutput', fn: (e: { id: string; line: string }) => void): Promise<PluginListenerHandle>;

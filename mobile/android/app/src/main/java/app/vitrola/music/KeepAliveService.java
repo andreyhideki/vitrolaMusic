@@ -8,6 +8,7 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
+import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.IBinder;
 import android.os.PowerManager;
@@ -30,9 +31,18 @@ public class KeepAliveService extends Service {
     private static final long WAKE_LOCK_TIMEOUT_MS = 6L * 60 * 60 * 1000;
 
     private PowerManager.WakeLock wakeLock;
+    /** Com a tela apagada o Wi-Fi entra em economia de energia e a vazão cai: segura durante os downloads. */
+    private WifiManager.WifiLock wifiLock;
 
     /** Estado do serviço em execução (null se parado): tocando / baixando. */
     private static volatile boolean[] runningState;
+    /** Avisado quando o serviço para (o MainActivity devolve o WebView ao estado real). */
+    static volatile Runnable onStopped;
+
+    static boolean isRunning() {
+        return runningState != null;
+    }
+
     /** Último contador de downloads (para redesenhar a notificação quando a música muda). */
     private static volatile int lastCurrent, lastTotal;
 
@@ -85,6 +95,8 @@ public class KeepAliveService extends Service {
         ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(this, playing, downloading, current, total), type);
         runningState = new boolean[] { playing, downloading };
         acquireWakeLock();
+        if (downloading) acquireWifiLock();
+        else releaseWifiLock();
         return START_NOT_STICKY;
     }
 
@@ -97,15 +109,24 @@ public class KeepAliveService extends Service {
     @Override
     public void onDestroy() {
         runningState = null;
+        notifyStopped();
         releaseWakeLock();
+        releaseWifiLock();
         super.onDestroy();
     }
 
     private void stop() {
         runningState = null;
+        notifyStopped();
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
         releaseWakeLock();
+        releaseWifiLock();
         stopSelf();
+    }
+
+    private static void notifyStopped() {
+        Runnable r = onStopped;
+        if (r != null) r.run();
     }
 
     private static Notification buildNotification(Context ctx, boolean playing, boolean downloading, int current, int total) {
@@ -176,6 +197,23 @@ public class KeepAliveService extends Service {
         wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "vitrola:background");
         wakeLock.setReferenceCounted(false);
         wakeLock.acquire(WAKE_LOCK_TIMEOUT_MS);
+    }
+
+    @SuppressWarnings("deprecation")
+    private void acquireWifiLock() {
+        if (wifiLock != null && wifiLock.isHeld()) return;
+        WifiManager wm = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+        if (wm == null) return;
+        // HIGH_PERF não tem efeito no Android 14+ (o sistema já não derruba o Wi-Fi de quem tem
+        // serviço em primeiro plano), mas é o que vale nos aparelhos mais antigos.
+        wifiLock = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "vitrola:downloads");
+        wifiLock.setReferenceCounted(false);
+        wifiLock.acquire();
+    }
+
+    private void releaseWifiLock() {
+        if (wifiLock != null && wifiLock.isHeld()) wifiLock.release();
+        wifiLock = null;
     }
 
     private void releaseWakeLock() {
