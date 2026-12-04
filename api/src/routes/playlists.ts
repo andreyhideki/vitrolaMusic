@@ -37,8 +37,14 @@ playlistsRouter.post('/:id/played', (req, res) => {
 playlistsRouter.get('/:id/suggestions', (req, res) => {
   const id = parseId(req.params.id);
   ensurePlaylist(id);
-  const suggestions = repo.playlistSuggestions(id);
-  res.json(suggestions);
+  const limit = Math.min(Math.max(Number(req.query.limit) || 5, 1), 20);
+  // Já mostradas ("outras sugestões"): ids separados por vírgula. Ids inválidos são ignorados.
+  const exclude = String(req.query.exclude ?? '')
+    .split(',')
+    .map(Number)
+    .filter((n) => Number.isInteger(n) && n > 0)
+    .slice(-500);
+  res.json(repo.playlistSuggestions(id, limit, exclude));
 });
 
 playlistsRouter.patch('/:id', (req, res) => {

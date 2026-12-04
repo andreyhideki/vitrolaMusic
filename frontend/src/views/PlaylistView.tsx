@@ -1,4 +1,4 @@
-import { CSSProperties, FormEvent, ReactNode, useEffect, useState } from 'react';
+import { CSSProperties, FormEvent, ReactNode, useEffect, useRef, useState } from 'react';
 import { closestCenter, DndContext, DragEndEvent, KeyboardSensor, PointerSensor, TouchSensor, useSensor, useSensors } from '@dnd-kit/core';
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
@@ -34,6 +34,9 @@ function SortableRow({ id, className, children }: { id: number; className: strin
   );
 }
 
+/** Quantas sugestões mostrar por vez. */
+const SUGGESTIONS = 5;
+
 interface PlaylistViewState {
   query: string;
   searchResults: TrackDto[];
@@ -52,6 +55,10 @@ export function PlaylistView({ id }: { id: number }) {
   const [query, setQuery] = useState(saved?.query ?? '');
   const [searchResults, setSearchResults] = useState<TrackDto[]>(saved?.searchResults ?? []);
   const [suggestions, setSuggestions] = useState<TrackDto[]>([]);
+  const [suggestionsAvailable, setSuggestionsAvailable] = useState(0);
+  const [loadingSuggestions, setLoadingSuggestions] = useState(false);
+  /** Sugestões já vistas: "Outras sugestões" pede músicas diferentes destas. */
+  const seenSuggestions = useRef<number[]>([]);
   const [adding, setAdding] = useState<Set<number>>(new Set());
   const [retrying, setRetrying] = useState(false);
   const go = useNav((s) => s.go);
@@ -81,13 +88,26 @@ export function PlaylistView({ id }: { id: number }) {
     useLibrary.getState().upsert(list.filter((t) => !known[String(t.id)]));
   }
 
-  async function loadSuggestions() {
+  async function loadSuggestions(more = false) {
+    if (!more) seenSuggestions.current = [];
+    setLoadingSuggestions(true);
     try {
-      const s = await api<TrackDto[]>(`/playlists/${id}/suggestions`);
-      cacheUnknown(s);
-      setSuggestions(s);
+      const exclude = seenSuggestions.current.join(',');
+      const s = await api<{ tracks: TrackDto[]; available: number }>(
+        `/playlists/${id}/suggestions?limit=${SUGGESTIONS}${exclude ? `&exclude=${exclude}` : ''}`,
+      );
+      // Já mostrou todas e o sorteio recomeçou: a lista de "já vistas" recomeça também.
+      const seen = new Set(seenSuggestions.current);
+      if (s.tracks.some((t) => seen.has(t.id))) seenSuggestions.current = [];
+      seenSuggestions.current = [...seenSuggestions.current, ...s.tracks.map((t) => t.id)].slice(-500);
+      cacheUnknown(s.tracks);
+      setSuggestions(s.tracks);
+      setSuggestionsAvailable(s.available);
     } catch {
       setSuggestions([]);
+      setSuggestionsAvailable(0);
+    } finally {
+      setLoadingSuggestions(false);
     }
   }
 
@@ -108,6 +128,12 @@ export function PlaylistView({ id }: { id: number }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
+  // Adicionou todas as sugestões da vez: traz outras, se houver.
+  useEffect(() => {
+    if (suggestions.length === 0 && suggestionsAvailable > 0 && !loadingSuggestions) loadSuggestions(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [suggestions.length, suggestionsAvailable]);
+
   useEffect(() => {
     saveState({ kind: 'playlist', id }, { query, searchResults });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -123,7 +149,6 @@ export function PlaylistView({ id }: { id: number }) {
       await action();
       setError('');
       await load();
-      await loadSuggestions();
     } catch (e) {
       setError(errorMessage(e));
     }
@@ -167,6 +192,11 @@ export function PlaylistView({ id }: { id: number }) {
     setAdding((prev) => new Set(prev).add(trackId));
     try {
       await run(() => send('POST', `/playlists/${id}/tracks`, { trackIds: [trackId] }));
+      // Tira só a adicionada; as outras sugestões continuam (sem nenhuma, o efeito sorteia outras).
+      if (suggestions.some((t) => t.id === trackId)) {
+        setSuggestions((prev) => prev.filter((t) => t.id !== trackId));
+        setSuggestionsAvailable((n) => Math.max(0, n - 1));
+      }
     } finally {
       setAdding((prev) => {
         const next = new Set(prev);
@@ -305,7 +335,20 @@ export function PlaylistView({ id }: { id: number }) {
 
       {shownSuggestions.length > 0 && (
         <>
-          <h2>Sugestões</h2>
+          <div className="suggestions-header">
+            <h2>Sugestões</h2>
+            {suggestionsAvailable > suggestions.length && (
+              <button
+                className="suggestions-refresh"
+                onClick={() => loadSuggestions(true)}
+                disabled={loadingSuggestions}
+                aria-label="Outras sugestões"
+                title="Outras sugestões"
+              >
+                <span aria-hidden="true" className={loadingSuggestions ? 'spin' : undefined}>↻</span> Outras
+              </button>
+            )}
+          </div>
           <ol className="tracks">
             {shownSuggestions.map((t) => (
               <li key={t.id} className="track">

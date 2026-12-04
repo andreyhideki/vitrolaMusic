@@ -520,9 +520,19 @@ export function getPlaylist(id: number) {
   return { id: p.id, name: p.name, description: p.description, entries };
 }
 
-export function playlistSuggestions(playlistId: number, limit = 10): TrackDto[] {
-  // Gênero mais comum entre as faixas já na playlist.
-  const genreRow = db.prepare(`
+export interface PlaylistSuggestions {
+  tracks: TrackDto[];
+  /** Quantas músicas podem ser sugeridas no total (para saber se "outras sugestões" traz algo novo). */
+  available: number;
+}
+
+/**
+ * Sorteia até `limit` músicas baixadas dos gêneros da playlist (o mais comum primeiro; os
+ * seguintes completam quando ele não basta) que ainda não estão nela. `exclude` são as já
+ * mostradas: ficam de fora enquanto houver outras; quando acabam, o sorteio recomeça.
+ */
+export function playlistSuggestions(playlistId: number, limit = 5, exclude: number[] = []): PlaylistSuggestions {
+  const genres = db.prepare(`
     SELECT al.genre_id AS genre_id, COUNT(*) AS c
     FROM playlist_entries pe
     JOIN tracks t ON t.id = pe.track_id
@@ -530,20 +540,41 @@ export function playlistSuggestions(playlistId: number, limit = 10): TrackDto[] 
     WHERE pe.playlist_id = ? AND al.genre_id IS NOT NULL
     GROUP BY al.genre_id
     ORDER BY c DESC, al.genre_id
-    LIMIT 1
-  `).get(playlistId) as { genre_id: number } | undefined;
-
-  const genreId = genreRow?.genre_id;
-  if (!genreId) return [];
+  `).all(playlistId) as { genre_id: number }[];
+  if (genres.length === 0) return { tracks: [], available: 0 };
 
   const existing = db.prepare('SELECT track_id FROM playlist_entries WHERE playlist_id = ?')
     .all(playlistId) as { track_id: number }[];
   const existingIds = new Set(existing.map((r) => r.track_id));
 
-  const candidates = listLibraryTracks(genreId);
-  return candidates
-    .filter((t) => t.downloadStatus === 'ready' && !existingIds.has(t.id))
-    .slice(0, limit);
+  // Candidatas por gênero, na ordem de frequência na playlist.
+  const pools = genres.map((g) => listLibraryTracks(g.genre_id).filter((t) => !existingIds.has(t.id)));
+  const available = pools.reduce((n, p) => n + p.length, 0);
+
+  const pick = (skip: Set<number>): TrackDto[] => {
+    const out: TrackDto[] = [];
+    for (const pool of pools) {
+      if (out.length >= limit) break;
+      out.push(...shuffle(pool.filter((t) => !skip.has(t.id))).slice(0, limit - out.length));
+    }
+    return out;
+  };
+
+  const skip = new Set(exclude);
+  let tracks = pick(skip);
+  // Já mostrou todas: recomeça, sem repetir as da última rodada se der.
+  if (tracks.length === 0 && available > 0) tracks = pick(new Set(exclude.slice(-limit)));
+  if (tracks.length === 0) tracks = pick(new Set());
+  return { tracks, available };
+}
+
+function shuffle<T>(items: T[]): T[] {
+  const a = [...items];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
 }
 
 export function createPlaylist(name: string, description: string | null): number {
