@@ -623,6 +623,11 @@ body.theme-light .buy-me-a-coffee { color: #000; }
 .album-section-header h2 { margin: 0; }
 .album-section-header .see-all { border: none; background: none; padding: 4px 6px; color: var(--accent); font-size: 14px; font-weight: 600; margin-left: auto; }
 .album-section-header .see-all:hover { text-decoration: underline; }
+/* Sugestões da playlist: título + "↻ Outras". */
+.suggestions-header { display: flex; align-items: center; gap: 12px; }
+.suggestions-header .suggestions-refresh { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
+.suggestions-refresh .spin { display: inline-block; animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
 .carousel-arrows { display: flex; gap: 8px; }
 .carousel-arrows button {
   width: 32px;

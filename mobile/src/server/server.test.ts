@@ -356,4 +356,32 @@ describe('API local do APK', () => {
     expect((await call('/api/library')).body).toEqual({ albums: [], tracks: [] });
     expect([...files.keys()].filter((f) => f.startsWith('/app/files/vitrola/media/'))).toEqual([]);
   });
+
+  it('sorteia 5 sugestões do gênero da playlist e traz outras sem repetir', async () => {
+    const repo = await import('../../../api/src/repo');
+    const { db } = await import('../../../api/src/db');
+    const artistId = repo.upsertArtist('catalog:artist:900', 'Sugestões', null);
+    const genreId = repo.upsertGenre('Jazz');
+    const albumId = repo.upsertAlbum('catalog:album:900', { title: 'Jazz', artistId, genreId, releaseYear: null, coverUrl: null });
+    const ids = Array.from({ length: 8 }, (_, i) =>
+      repo.upsertTrack(`catalog:track:90${i}`, { title: `Jazz ${i}`, albumId, artistId, durationSeconds: 100, trackNumber: i + 1 }));
+    db.prepare(`UPDATE tracks SET download_status = 'ready' WHERE id IN (${ids.join(',')})`).run();
+    const playlist = (await call('/api/playlists', { method: 'POST', body: { name: 'Jazz' } })).body;
+    repo.addTracks(playlist.id, [ids[0]]);
+
+    const first = (await call(`/api/playlists/${playlist.id}/suggestions`)).body;
+    expect(first.available).toBe(7);
+    expect(first.tracks).toHaveLength(5);
+    const firstIds = first.tracks.map((t: any) => t.id);
+    expect(firstIds).not.toContain(ids[0]);
+
+    const more = (await call(`/api/playlists/${playlist.id}/suggestions?exclude=${firstIds.join(',')}`)).body;
+    expect(more.tracks).toHaveLength(2);
+    expect(more.tracks.some((t: any) => firstIds.includes(t.id))).toBe(false);
+
+    // Já mostrou todas: recomeça o sorteio em vez de ficar vazio.
+    const all = [...firstIds, ...more.tracks.map((t: any) => t.id)];
+    const again = (await call(`/api/playlists/${playlist.id}/suggestions?exclude=${all.join(',')}`)).body;
+    expect(again.tracks.length).toBeGreaterThan(0);
+  });
 });
