@@ -11,9 +11,14 @@ const DOWNLOADER_BIN = 'yt-dlp';
 const TMP_PREFIX = 'tmp-download-';
 const TIMEOUT_MS = 180_000;
 
-/** Cliente usado para extrair streams do YouTube. O cliente 'android' costuma
- *  contornar restrições SABR/experimentos que bloqueiam o cliente web. */
-const YT_EXTRACTOR_ARGS = 'youtube:player_client=android';
+/**
+ * Clientes do YouTube consultados pelo yt-dlp (os formatos de todos se somam). Só o
+ * 'android' não basta: em 12/2026 ele devolvia só o formato 18 (vídeo 360p) para muitos
+ * vídeos ("Requested format is not available" no celular) e pedia login a partir do IP do
+ * PC. Os clientes padrão do yt-dlp trazem o áudio próprio (ex.: 251, Opus ~128 kbps); o
+ * 'android' fica como reserva para restrições do cliente web (SABR).
+ */
+const YT_EXTRACTOR_ARGS = 'youtube:player_client=default,android';
 
 /** Progresso atual dos downloads em andamento (0-100). */
 export const downloadProgress = new Map<number, number>();
