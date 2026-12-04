@@ -122,7 +122,7 @@ export async function importPlaylist(catalogId: string): Promise<number> {
  * Faixas de playlist trazem só um resumo do álbum. Completa em segundo plano, um por vez,
  * os álbuns sem a cópia do catálogo: artista do álbum, gênero, ano e lista de faixas.
  */
-async function completeAlbums(catalogIds: string[]): Promise<void> {
+export async function completeAlbums(catalogIds: string[]): Promise<void> {
   for (const id of catalogIds) {
     const albumId = repo.findAlbumIdByExtId(`catalog:album:${id}`);
     if (!albumId || repo.getAlbumCatalog(albumId)) continue;

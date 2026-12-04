@@ -20,6 +20,11 @@ export interface PlatformHooks {
   nativeApp?: boolean;
   /** Restrições de segundo plano do sistema (APK: otimização de bateria do Android). */
   background?: BackgroundHooks;
+  /**
+   * Entrega um arquivo gerado pelo app ao usuário. Sem isto, o navegador baixa o arquivo.
+   * No APK abre o "Compartilhar" do Android (salvar no Drive, em Arquivos, mandar por mensagem).
+   */
+  saveFile?: (name: string, content: string, mimeType: string) => Promise<void>;
 }
 
 export interface BackgroundHooks {

@@ -384,4 +384,48 @@ describe('API local do APK', () => {
     const again = (await call(`/api/playlists/${playlist.id}/suggestions?exclude=${all.join(',')}`)).body;
     expect(again.tracks.length).toBeGreaterThan(0);
   });
+
+  it('exporta as playlists e importa em outro aparelho, que baixa as faixas', async () => {
+    const file = (await call('/api/playlists/export')).body;
+    expect(file).toMatchObject({ format: 'vitrola-playlists', version: 1 });
+    const jazz = file.playlists.find((p: any) => p.name === 'Jazz');
+    expect(jazz.uid).toMatch(/^[0-9a-f-]{36}$/);
+    expect(jazz.tracks).toEqual([{
+      extId: 'catalog:track:900',
+      title: 'Jazz 0',
+      durationSeconds: 100,
+      artist: { extId: 'catalog:artist:900', name: 'Sugestões' },
+      album: { extId: 'catalog:album:900', title: 'Jazz', coverUrl: null },
+    }]);
+
+    // "Outro aparelho": biblioteca vazia.
+    await call('/api/library/wipe', { method: 'POST', body: { confirm: true } });
+    const imported = await call('/api/playlists/import', { method: 'POST', body: file });
+    expect(imported.status).toBe(200);
+    expect(imported.body).toMatchObject({ created: file.playlists.length, updated: 0, unchanged: 0, queued: 1, skipped: 0 });
+
+    const list = (await call('/api/playlists')).body;
+    const local = list.find((p: any) => p.name === 'Jazz');
+    const detail = (await call(`/api/playlists/${local.id}`)).body;
+    expect(detail.entries.map((e: any) => e.track.title)).toEqual(['Jazz 0']);
+    // A faixa entrou na fila e o yt-dlp (simulado) a baixa.
+    await vi.waitFor(async () => {
+      const t = (await call(`/api/playlists/${local.id}`)).body.entries[0].track;
+      expect(t.downloadStatus).toBe('ready');
+    });
+    // O uid é o mesmo do arquivo: exportar de novo dá a mesma playlist.
+    const again = (await call('/api/playlists/export')).body.playlists.find((p: any) => p.name === 'Jazz');
+    expect(again).toMatchObject({ uid: jazz.uid, updatedAt: jazz.updatedAt });
+
+    // Importar o mesmo arquivo de novo não muda nada.
+    expect((await call('/api/playlists/import', { method: 'POST', body: file })).body)
+      .toMatchObject({ created: 0, updated: 0, unchanged: file.playlists.length });
+
+    // Versão mais nova no arquivo (editada no outro aparelho): substitui a local.
+    const newer = { ...file, playlists: [{ ...jazz, name: 'Jazz novo', updatedAt: new Date(Date.now() + 60_000).toISOString() }] };
+    expect((await call('/api/playlists/import', { method: 'POST', body: newer })).body).toMatchObject({ updated: 1 });
+    expect((await call(`/api/playlists/${local.id}`)).body.name).toBe('Jazz novo');
+
+    expect((await call('/api/playlists/import', { method: 'POST', body: { playlists: [] } })).status).toBe(400);
+  });
 });
