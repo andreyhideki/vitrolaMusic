@@ -53,7 +53,7 @@ const exec = vi.fn(async ({ cmd, args }: { cmd: string; args: string[] }) => {
     return { exitCode: 0, stdout: '', stderr: '' };
   }
   if (cmd === 'ffprobe') return { exitCode: 0, stdout: '192000\n', stderr: '' };
-  return { exitCode: 0, stdout: '', stderr: '{ "input_i" : "-9.50" }' };
+  return { exitCode: 0, stdout: '', stderr: '[Parsed_ebur128_0] Summary:\n\n  Integrated loudness:\n    I:          -9.5 LUFS\n    Threshold: -19.6 LUFS\n' };
 });
 
 vi.mock('../native', () => ({

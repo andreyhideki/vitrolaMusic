@@ -205,7 +205,7 @@ A versão do APK vem do `mobile/package.json`: `versionName` = `0.2.0` e `versio
    2. provedor externo (`yt-dlp`): se não encontrar localmente, busca a faixa em uma fonte externa de áudio, converte para MP3 e salva em `data/media`. Para contornar restrições SABR do YouTube, o `yt-dlp` usa `--extractor-args "youtube:player_client=android"`. Não usa cookies de conta Google (a opção foi removida: o acesso anônimo basta).
 4. Quando a faixa fica `ready`, o player toca via `/api/tracks/:id/stream`, com suporte a HTTP `Range`. No APK, o arquivo é servido direto do armazenamento do app, também com `Range` (seek e crossfade).
 5. Na importação, a API também guarda a lista de faixas do álbum no catálogo. A tela do álbum abre com essa cópia, sem consultar a internet (a cópia é atualizada em segundo plano a cada 7 dias).
-6. Logo depois do download, a API mede a loudness da faixa (EBU R128, filtro `loudnorm` do `ffmpeg`), usada na equalização de volume.
+6. Logo depois do download, a API mede a loudness da faixa (EBU R128, filtro `ebur128` do `ffmpeg`), usada na equalização de volume.
 
 ## ⚖️ Disclaimer / Isenção de Responsabilidade
 
