@@ -2,9 +2,17 @@
 
 Backlog com o que ainda não foi implementado. Quando um item for feito, tire daqui e registre em **Estado atual / Features implementadas** no `AGENTS.md`.
 
-## 1. Análise: vincular a conta Google para salvar as playlists na nuvem
+## 1. Login com a conta Google para guardar as playlists no Drive
 
 **Objetivo:** salvar as playlists na conta Google do usuário e carregá-las em qualquer aparelho (PC via Docker, APK, outro celular), num único JSON com todas as playlists.
+
+### Como deve funcionar (definido com o dono do projeto)
+
+1. Em cada aparelho, o usuário entra com a conta Google (login do Google, escolhendo a conta). Vale por aparelho: cada um pode usar uma conta diferente, ou nenhuma.
+2. As playlists ficam gravadas no Drive dessa conta, num arquivo próprio do Vitrola Music (um JSON com todas as playlists; ver abaixo onde e em que formato).
+3. Ao entrar com a mesma conta em outro aparelho, o app encontra o arquivo e cria as playlists que ainda não existem nele.
+4. As músicas não vão para a nuvem: o aparelho cadastra as faixas pelo catálogo e as baixa pela fila normal, como já acontece ao importar uma playlist do catálogo (`importPlaylist` em `api/src/services/importer.ts`).
+5. Depois disso, criar, editar, reordenar ou excluir uma playlist num aparelho atualiza o arquivo, e os outros aparelhos da mesma conta recebem a mudança na próxima sincronização.
 
 ### Onde guardar: Google Drive, pasta `appDataFolder` (recomendado)
 

@@ -142,7 +142,7 @@
 
 Detalhes e análise em `docs/proximas-melhorias.md` (tire o item de lá quando implementar).
 
-- Análise: vincular a conta Google e sincronizar as playlists entre aparelhos num único JSON na pasta `appDataFolder` do Drive.
+- Login com a conta Google em cada aparelho: as playlists ficam num JSON do Vitrola no Drive da conta; outro aparelho com a mesma conta cria as playlists e baixa as músicas pela fila normal.
 
 ## Regras
 
