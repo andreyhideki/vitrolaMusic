@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.4.0](https://github.com/andreyhideki/vitrolaMusic/compare/v0.3.0...v0.4.0) (2026-12-04)
+
+
+### Novidades
+
+* **configuracoes:** apagar todas as playlists e músicas ([a19064c](https://github.com/andreyhideki/vitrolaMusic/commit/a19064ca340565bcadafcba0193780520f649598))
+* **downloads:** tentar baixar de novo as faixas que falharam ([63953b6](https://github.com/andreyhideki/vitrolaMusic/commit/63953b6401adeec43ca070d1a157305b176f862e))
+* **inicio:** filtro por texto em Playlists, Álbuns e Músicas ([f7c366a](https://github.com/andreyhideki/vitrolaMusic/commit/f7c366a17696162bea87466f15c97f5b5eb8c070))
+* **playlists:** 5 sugestões sorteadas do gênero com botão "Outras" ([6ea1e2e](https://github.com/andreyhideki/vitrolaMusic/commit/6ea1e2ea18388a29a14cff012bb33f2821b99504))
+* **playlists:** ordena pela última reprodução ([18df42d](https://github.com/andreyhideki/vitrolaMusic/commit/18df42d690a95ac67c032770f46766cfaedba6fc))
+
+
+### Correções
+
+* **apk:** downloads e playlist continuam com o app em segundo plano ([5b7fd3e](https://github.com/andreyhideki/vitrolaMusic/commit/5b7fd3ed9d22e44addf3b69dcef9a6d3604f2c98))
+* **apk:** religa o serviço em primeiro plano se o Android recusar ou encerrar ([1847c32](https://github.com/andreyhideki/vitrolaMusic/commit/1847c32ec2c6284e655d544954566281f791ee22))
+* **biblioteca:** apagar tudo responde 200 mesmo se um arquivo não puder ser removido ([d161a78](https://github.com/andreyhideki/vitrolaMusic/commit/d161a7829c258528298adb97fdb76879e434dc43))
+* **celular:** esconde o player com o teclado aberto e usa ↻ no "Tentar de novo" ([af49162](https://github.com/andreyhideki/vitrolaMusic/commit/af49162abd4154d561270f7c3efac8781d080f6e))
+* **downloads:** apaga o arquivo se a faixa sumir durante a medição e ignora pendentes no retry ([9bd374c](https://github.com/andreyhideki/vitrolaMusic/commit/9bd374c639c45ce337a650943dc4ab0a58e96144))
+* **downloads:** consulta os clientes padrão do YouTube além do android ([59cfe93](https://github.com/andreyhideki/vitrolaMusic/commit/59cfe9306f76a231fe202dda24038b0546274db5))
+* **downloads:** mostra "Falhou" na tela do álbum e deixa o título legível na linha com falha ([04a97c8](https://github.com/andreyhideki/vitrolaMusic/commit/04a97c88168d5055f0e3cf9c1ff470a909cf7f20))
+* **frontend:** erros do retry não derrubam a AlbumView, sem tentativa automática offline e 404 para o acompanhamento ([a3edf57](https://github.com/andreyhideki/vitrolaMusic/commit/a3edf57096a72d5f7afb379f350ab3d8769a8d39))
+* **playlists:** resultados e sugestões mostram o status atual do download ([6ed3151](https://github.com/andreyhideki/vitrolaMusic/commit/6ed315104e8ee5e2f634c1e380489389334047da))
+* **tablet:** detecta o teclado em telas de toque mesmo no layout de desktop ([81b3fb0](https://github.com/andreyhideki/vitrolaMusic/commit/81b3fb049df59fca2795f5b33b2c5164ebc17dd9))
+* **tablet:** esconde o player também no tablet com o teclado aberto ([ea8d9fa](https://github.com/andreyhideki/vitrolaMusic/commit/ea8d9fad5a966b2196fb6c8b97247b2b3cfbc1b9))
+
+
+### Desempenho
+
+* **downloads:** mede a loudness com ebur128, ~10x mais rápido ([6069b7e](https://github.com/andreyhideki/vitrolaMusic/commit/6069b7e7d74f0a51ce9fa6088643a71940fd623e))
+
 ## [0.3.0](https://github.com/andreyhideki/vitrolaMusic/compare/v0.2.0...v0.3.0) (2026-11-28)
 
 
