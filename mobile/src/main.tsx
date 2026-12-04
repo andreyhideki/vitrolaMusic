@@ -15,6 +15,7 @@ import { flushAll } from './server/persist';
 import { platform } from '../../frontend/src/platform';
 import { androidAudioOutput } from './audioOutput';
 import { androidBackground } from './background';
+import { saveFile } from './saveFile';
 import { androidCar, startMediaSession } from './mediaSession';
 import { detectMediaRangeMode } from './shims/paths';
 
@@ -31,6 +32,7 @@ async function start(): Promise<void> {
   platform.audioOutput = androidAudioOutput;
   platform.car = androidCar;
   platform.background = androidBackground;
+  platform.saveFile = saveFile;
   platform.nativeApp = true;
 
   // Grava o banco antes de o Android poder encerrar o app.

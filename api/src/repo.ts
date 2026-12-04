@@ -578,8 +578,8 @@ function shuffle<T>(items: T[]): T[] {
 }
 
 export function createPlaylist(name: string, description: string | null): number {
-  const row = db.prepare('INSERT INTO playlists (name, description) VALUES (?, ?) RETURNING id')
-    .get(name, description) as { id: number };
+  const row = db.prepare('INSERT INTO playlists (name, description, uid) VALUES (?, ?, ?) RETURNING id')
+    .get(name, description, crypto.randomUUID()) as { id: number };
   return row.id;
 }
 
@@ -589,9 +589,91 @@ export function findPlaylistByExtId(extId: string): number | null {
 }
 
 export function createCatalogPlaylist(extId: string, name: string, description: string | null): number {
-  const row = db.prepare('INSERT INTO playlists (name, description, ext_id) VALUES (?, ?, ?) RETURNING id')
-    .get(name, description, extId) as { id: number };
+  const row = db.prepare('INSERT INTO playlists (name, description, ext_id, uid) VALUES (?, ?, ?, ?) RETURNING id')
+    .get(name, description, extId, crypto.randomUUID()) as { id: number };
   return row.id;
+}
+
+// ---------- arquivo de playlists (exportar/importar; ver services/playlistFile.ts) ----------
+
+export interface PlaylistFileRow {
+  id: number;
+  uid: string;
+  name: string;
+  description: string | null;
+  ext_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PlaylistFileTrackRow {
+  playlist_id: number;
+  ext_id: string | null;
+  title: string;
+  duration_seconds: number | null;
+  artist_ext_id: string | null;
+  artist_name: string;
+  album_ext_id: string | null;
+  album_title: string;
+  cover_url: string | null;
+}
+
+/** Todas as playlists com as faixas na ordem, para o arquivo de playlists. */
+export function playlistsForFile(): { playlists: PlaylistFileRow[]; tracks: PlaylistFileTrackRow[] } {
+  const playlists = db.prepare(
+    'SELECT id, uid, name, description, ext_id, created_at, updated_at FROM playlists ORDER BY created_at, id',
+  ).all() as PlaylistFileRow[];
+  const tracks = db.prepare(`
+    SELECT pe.playlist_id, t.ext_id, t.title, t.duration_seconds,
+           ar.ext_id AS artist_ext_id, ar.name AS artist_name,
+           al.ext_id AS album_ext_id, al.title AS album_title, al.cover_url
+    FROM playlist_entries pe
+    JOIN tracks t ON t.id = pe.track_id
+    JOIN artists ar ON ar.id = t.artist_id
+    JOIN albums al ON al.id = t.album_id
+    ORDER BY pe.playlist_id, pe.position, pe.id`).all() as PlaylistFileTrackRow[];
+  return { playlists, tracks };
+}
+
+export function findPlaylistForFile(uid: string, extId: string | null): PlaylistFileRow | null {
+  const select = 'SELECT id, uid, name, description, ext_id, created_at, updated_at FROM playlists';
+  const byUid = db.prepare(`${select} WHERE uid = ?`).get(uid) as PlaylistFileRow | undefined;
+  if (byUid) return byUid;
+  if (!extId) return null;
+  return (db.prepare(`${select} WHERE ext_id = ?`).get(extId) as PlaylistFileRow | undefined) ?? null;
+}
+
+export function findTrackIdByExtId(extId: string): number | null {
+  const row = db.prepare('SELECT id FROM tracks WHERE ext_id = ?').get(extId) as { id: number } | undefined;
+  return row?.id ?? null;
+}
+
+/**
+ * Grava a playlist vinda do arquivo: cria (se `id` é null) ou substitui nome, descrição e
+ * faixas (na ordem dada). Mantém as datas do arquivo, para os aparelhos concordarem sobre
+ * qual versão é a mais nova.
+ */
+export function writePlaylistFromFile(
+  id: number | null,
+  p: { uid: string; name: string; description: string | null; extId: string | null; createdAt: string; updatedAt: string },
+  trackIds: number[],
+): number {
+  return db.transaction(() => {
+    let playlistId = id;
+    if (playlistId === null) {
+      playlistId = (db.prepare(`
+        INSERT INTO playlists (uid, name, description, ext_id, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?) RETURNING id`)
+        .get(p.uid, p.name, p.description, p.extId, p.createdAt, p.updatedAt) as { id: number }).id;
+    } else {
+      db.prepare('UPDATE playlists SET uid = ?, name = ?, description = ?, updated_at = ? WHERE id = ?')
+        .run(p.uid, p.name, p.description, p.updatedAt, playlistId);
+      db.prepare('DELETE FROM playlist_entries WHERE playlist_id = ?').run(playlistId);
+    }
+    const insert = db.prepare('INSERT INTO playlist_entries (playlist_id, track_id, position) VALUES (?, ?, ?)');
+    trackIds.forEach((trackId, i) => insert.run(playlistId, trackId, i + 1));
+    return playlistId;
+  })();
 }
 
 /** Faixas que já estão na playlist (para reimportar sem duplicar). */
@@ -618,10 +700,14 @@ export function deleteTracks(ids: number[]): { filePaths: string[] } {
   const deleteTrackStmt = db.prepare('DELETE FROM tracks WHERE id = ?');
   const albumHasTracks = db.prepare('SELECT 1 FROM tracks WHERE album_id = ? LIMIT 1');
   const deleteAlbumStmt = db.prepare('DELETE FROM albums WHERE id = ?');
+  const playlistsOf = db.prepare('SELECT DISTINCT playlist_id FROM playlist_entries WHERE track_id = ?');
   const filePaths: string[] = [];
   const albumIds = new Set<number>();
+  const playlistIds = new Set<number>();
   db.transaction(() => {
     for (const id of new Set(ids)) {
+      // As playlists que perdem a faixa mudaram (o arquivo de playlists usa o updated_at).
+      for (const r of playlistsOf.all(id) as { playlist_id: number }[]) playlistIds.add(r.playlist_id);
       const row = select.get(id) as { album_id: number; file_path: string | null } | undefined;
       if (!row) continue;
       deleteTrackStmt.run(id);
@@ -631,6 +717,7 @@ export function deleteTracks(ids: number[]): { filePaths: string[] } {
     for (const albumId of albumIds) {
       if (!albumHasTracks.get(albumId)) deleteAlbumStmt.run(albumId);
     }
+    playlistIds.forEach(touchPlaylist);
   })();
   return { filePaths };
 }

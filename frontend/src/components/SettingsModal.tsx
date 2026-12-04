@@ -14,6 +14,7 @@ import { useLibrary } from '../library';
 import { useNav } from '../nav';
 import { plural } from '../format';
 import { BackgroundDownloads } from './BackgroundDownloads';
+import { PlaylistTransfer } from './PlaylistTransfer';
 import { useBackHandler } from '../backButton';
 import { APP_VERSION, AppVersion, fetchServerVersion, forceUpdate, formatVersion, sameVersion } from '../version';
 
@@ -294,6 +295,8 @@ export function SettingsModal({ open, onClose }: Props) {
               )}
             </div>
           )}
+
+          <PlaylistTransfer />
 
           <div className="form-group">
             <label>Apagar biblioteca</label>

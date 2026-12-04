@@ -3,6 +3,7 @@ import { Router } from 'express';
 import * as repo from '../repo.js';
 import { HttpError, idList, parseId, requireString } from '../http.js';
 import { resolveTrackFile } from '../settings.js';
+import { exportPlaylists, importPlaylists } from '../services/playlistFile.js';
 
 export const playlistsRouter = Router();
 
@@ -19,6 +20,15 @@ playlistsRouter.post('/', (req, res) => {
   const description = typeof req.body?.description === 'string' ? req.body.description.slice(0, 500) : null;
   const id = repo.createPlaylist(name, description);
   res.status(201).json(repo.getPlaylist(id));
+});
+
+// Arquivo de playlists (antes de "/:id"): todas as playlists num JSON, para outro aparelho.
+playlistsRouter.get('/export', (_req, res) => {
+  res.json(exportPlaylists());
+});
+
+playlistsRouter.post('/import', (req, res) => {
+  res.json(importPlaylists(req.body));
 });
 
 playlistsRouter.get('/:id', (req, res) => {

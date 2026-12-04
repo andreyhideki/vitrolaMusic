@@ -123,6 +123,18 @@ if (!hasColumn('playlists', 'last_played_at')) {
 }
 db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_playlists_ext_id ON playlists(ext_id) WHERE ext_id IS NOT NULL`);
 
+// Identificador da playlist que vale em qualquer aparelho (o id local muda de um banco para
+// outro): usado no arquivo de playlists (exportar/importar) e na sincronização.
+if (!hasColumn('playlists', 'uid')) {
+  db.exec(`ALTER TABLE playlists ADD COLUMN uid TEXT`);
+}
+{
+  const missing = db.prepare('SELECT id FROM playlists WHERE uid IS NULL').all() as { id: number }[];
+  const setUid = db.prepare('UPDATE playlists SET uid = ? WHERE id = ?');
+  for (const { id } of missing) setUid.run(crypto.randomUUID(), id);
+}
+db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_playlists_uid ON playlists(uid) WHERE uid IS NOT NULL`);
+
 // Migra prefixos de catálogo usados por versões anteriores.
 const LEGACY_CATALOG_PREFIX = 'deezer:';
 for (const table of ['artists', 'albums', 'tracks']) {

@@ -149,6 +149,7 @@ make mobile-test  # testa a API local pelos adaptadores Android
 - O APK é só **arm64-v8a** (celulares atuais), com cerca de 60 MB por causa do Python e do ffmpeg embarcados. Para emulador x86_64: `cd mobile/android && ./gradlew assembleDebug -PvitrolaAbis=arm64-v8a,x86_64`.
 - Não pode ser publicado na Play Store (a política proíbe baixar do YouTube). A instalação é manual: copie o APK para o celular e permita "instalar apps desconhecidos".
 - O app atualiza o `yt-dlp` sozinho no máximo uma vez por dia (o YouTube muda com frequência).
+- Para levar as playlists a outro aparelho (APK ou PC), use Configurações → **Playlists em arquivo**: exporte (no APK abre o "Compartilhar", para salvar no Drive, em Arquivos ou mandar por mensagem) e importe o arquivo no outro, que baixa as músicas que faltarem.
 - Enquanto toca ou baixa, o app mostra uma notificação fixa: é o serviço em primeiro plano que o mantém funcionando com a tela apagada. Durante os downloads ela mostra o andamento ("Baixando 3 de 50", com barra de progresso); o total cresce se você importar outro álbum ou playlist no meio.
 - Pasta de importação (`Artista - Título.mp3`): `Android/data/app.vitrola.music/files/import`, acessível pelo cabo USB.
 - Os dados ficam no app e são apagados se ele for desinstalado.

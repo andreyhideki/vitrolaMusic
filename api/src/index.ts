@@ -52,6 +52,9 @@ app.use((req, _res, next) => {
   next(new HttpError(415, 'Content-Type deve ser application/json'));
 });
 
+// O arquivo de playlists pode passar de 100 kB (≈ 300 bytes por faixa). Só esta rota aceita
+// mais, e só depois de conferir o login.
+app.use('/api/playlists/import', requireAuth, express.json({ limit: '10mb' }));
 app.use(express.json({ limit: '100kb' }));
 app.use(requireAuth);
 

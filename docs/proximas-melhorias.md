@@ -91,7 +91,10 @@ Conclusão: mesmo uma biblioteca grande fica **na casa de 1 MB**. Um único JSON
 
 ### Próximos passos, se for adiante
 
-1. Criar o projeto no Google Cloud, a tela de consentimento em modo Teste e os clientes OAuth (Web para `localhost`, Android para o APK).
-2. Migration: coluna `uid` em `playlists`, mais `updated_at` atualizado em toda alteração e tombstones de exclusão.
-3. Exportar/importar o JSON localmente primeiro (botões "Exportar playlists" / "Importar playlists"): já resolve a migração entre aparelhos sem Google e valida o formato.
-4. Depois, a camada de sincronização com o Drive `appDataFolder` em cima disso.
+Feito (12/2026): coluna `uid` nas playlists, `updated_at` atualizado em toda alteração e o arquivo de playlists com exportar/importar nas Configurações (`api/src/services/playlistFile.ts`; formato e regra de mescla no `AGENTS.md`). O formato real ficou um pouco diferente do rascunho acima: `format: "vitrola-playlists"`, e cada faixa leva `artist` e `album` como objetos com `extId` (para cadastrar a faixa sem consultar o catálogo).
+
+Falta:
+
+1. Criar o projeto no Google Cloud, a tela de consentimento em modo Teste e os clientes OAuth (Web para `localhost`, Android para o APK). Depende do dono do projeto.
+2. Exclusões: hoje a importação nunca apaga. Para a sincronização, guardar as playlists excluídas (`uid` + data) e levar no arquivo (`deleted: true`), senão uma playlist apagada num aparelho volta pelo outro.
+3. Login com o Google (Google Identity Services no navegador; login nativo no APK) e a sincronização com o arquivo na pasta `appDataFolder` do Drive: ao entrar, baixa o arquivo e importa (`importPlaylists`); depois de cada alteração (com espera) e ao abrir o app, exporta, mescla com o da nuvem e grava.
