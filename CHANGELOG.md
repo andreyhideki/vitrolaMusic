@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.0](https://github.com/andreyhideki/vitrolaMusic/compare/v0.4.0...v0.5.0) (2026-12-06)
+
+
+### Novidades
+
+* **playlists:** exportar e importar as playlists num arquivo ([094a0e1](https://github.com/andreyhideki/vitrolaMusic/commit/094a0e1c532539468ff83191cda45c20dc2f1979))
+* **playlists:** levar a exclusão de playlists no arquivo de playlists ([d76aa01](https://github.com/andreyhideki/vitrolaMusic/commit/d76aa01dd9b5ad4cd60c2b584247f95d63088093))
+
 ## [0.4.0](https://github.com/andreyhideki/vitrolaMusic/compare/v0.3.0...v0.4.0) (2026-12-04)
 
 
