@@ -131,3 +131,37 @@ Decisões a tomar na implementação:
 Pré-requisito (dono do projeto): projeto no Google Cloud, Drive API ativada, tela de consentimento em modo Teste com o escopo `drive.appdata` e os usuários de teste, cliente OAuth "Web" (origem `http://localhost:5173`, client ID em `frontend/.env` → `VITE_GOOGLE_CLIENT_ID`) e cliente "Android" (`app.vitrola.music` + SHA-1 do `debug.keystore`).
 
 Ordem: (1) pré-requisito; (2) `googleSync.ts` + login no navegador, testado no PC; (3) plugin nativo e teste no Redmi; (4) `AGENTS.md` e tirar este item daqui.
+
+## 2. Atualizar o APK sem precisar reinstalar
+
+**Objetivo:** o app se atualiza sozinho a partir do GitHub Releases. Hoje, para cada versão nova, o usuário precisa baixar o APK no navegador e instalar por cima.
+
+### Por que dá para atualizar quase tudo sem APK novo
+
+Quase todo o código do APK é JavaScript: o frontend e a API (`api/src`, pelos adaptadores) rodam no WebView, a partir da pasta `dist/` empacotada (`webDir` em `mobile/capacitor.config.ts`). Só o código nativo (`mobile/android/.../music/*.java`, Gradle, Manifest, plugins do Capacitor e youtubedl-android) exige um APK novo. Daí duas partes:
+
+1. **Atualização da interface (OTA), sem instalar nada:** o app baixa a pasta web nova e passa a carregá-la no lugar da que veio no APK. Cobre a maioria das versões, que só mexem em `frontend/`, `api/` e `mobile/src`.
+2. **Atualização do APK pelo próprio app:** quando a versão nova muda o código nativo, o app baixa o APK do Release e abre o instalador do Android. São um ou dois toques, sem desinstalar e sem perder dados, porque a chave de assinatura é sempre a mesma.
+
+### Parte 1: atualização da interface (OTA)
+
+- **Release:** o `release.yml` passa a anexar também o `vitrola-web-vX.Y.Z.zip` (o `dist/` do `mobile/`) e um `update.json` com `{ version, nativeVersion, url, sha256, signature }`.
+- **`nativeVersion`:** número inteiro que sobe a cada mudança no lado nativo (plugins Java, plugins Capacitor, permissões). Fica num arquivo do repo (ex.: `mobile/native-version.txt`), lido pelo `app/build.gradle` e gravado no bundle web. O app só aplica um bundle cujo `nativeVersion` seja igual ao seu; se for maior, cai na parte 2.
+- **No app (`mobile/src/liveUpdate.ts`):** ao abrir, no máximo 1×/dia, e por um botão nas Configurações → "Versão", lê o `update.json` da última Release (`releases/latest/download/update.json`). Se a versão for mais nova, baixa o zip, confere o `sha256` e a assinatura, extrai em `files/web/<versão>` e chama `WebView.setServerBasePath()` + `persistServerBasePath()` do `@capacitor/core` (o mesmo mecanismo do Live Updates do Ionic, sem serviço pago). Aplica no próximo início ou com "Reiniciar agora", nunca no meio de uma música.
+- **Volta automática:** se o bundle novo não confirmar que subiu (ex.: `liveUpdate.ready()` em até 10 s depois de abrir), o próximo início volta ao bundle anterior, ou ao do APK, e marca a versão como ruim. Manter só as 2 últimas pastas.
+- **Segurança:** é código executado no app, baixado da rede. Assinar o zip no CI (chave Ed25519 nos secrets) e guardar a chave pública no APK. HTTPS + `sha256` sozinhos não protegem se a conta do GitHub for comprometida.
+- **A verificar:** o `MediaWebViewClient` estende o `BridgeWebViewClient`, então o `setServerBasePath` deve continuar valendo, mas é preciso conferir que `/_vitrola_media_/` e o `detectMediaRangeMode()` seguem funcionando com o bundle vindo de `files/`. Conferir também se a `version.json`/`VersionInfo` mostra a versão do bundle, não a do APK.
+
+### Parte 2: atualização do APK pelo app
+
+- O mesmo `update.json` informa a URL do APK. Se a versão nova tiver `nativeVersion` maior, as Configurações (e um aviso ao abrir) mostram "Nova versão X.Y.Z: baixar e instalar".
+- O APK é baixado para o cache do app e aberto com `ACTION_VIEW` pelo `FileProvider` que já existe no Manifest. É preciso a permissão `REQUEST_INSTALL_PACKAGES`, e o Android pede uma vez para permitir "instalar apps desconhecidos" desta fonte. Um método novo no `VitrolaPlugin` (`installApk`).
+- Conferir o `sha256` (o `SHA256SUMS.txt` já vai no Release) antes de abrir o instalador.
+
+### Decisões a tomar
+
+- Aplicar sozinho (silencioso, no próximo início) ou perguntar antes? Proposta: OTA silencioso com aviso "Atualizado para X.Y.Z"; APK sempre perguntando, porque o Android exige a confirmação.
+- Pré-releases (`-beta`) só para quem ligar uma opção nas Configurações.
+- O `release-please` precisa saber quando a mudança é nativa. Proposta: o CI compara o `nativeVersion` com o da Release anterior e falha se arquivos de `mobile/android/` mudaram sem subir o número.
+
+Ordem: (1) `nativeVersion` + zip e `update.json` no `release.yml`; (2) atualização do APK pelo app (parte 2, mais simples, já resolve o problema); (3) OTA com volta automática e assinatura; (4) testar no Redmi uma atualização OTA e uma de APK; (5) `AGENTS.md` e tirar este item daqui.

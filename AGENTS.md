@@ -144,6 +144,7 @@
 Detalhes e análise em `docs/proximas-melhorias.md` (tire o item de lá quando implementar).
 
 - Login com a conta Google em cada aparelho: as playlists ficam num JSON do Vitrola no Drive da conta; outro aparelho com a mesma conta cria as playlists e baixa as músicas pela fila normal.
+- Atualizar o APK sem reinstalar: a interface (JS) se atualiza sozinha pelo GitHub Releases (OTA, com volta automática se falhar) e, quando muda o código nativo, o app baixa o APK novo e abre o instalador.
 
 ## Regras
 
