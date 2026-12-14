@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api, AlbumDto, AlbumPreviewResponse, errorMessage, send, TrackDto } from '../api';
 import { useLibrary } from '../library';
 import { useNav } from '../nav';
+import { useNotice } from '../notice';
 import { playerControls } from '../player/usePlayerAudio';
 import { fmtBitrate, fmtDuration, STATUS_LABEL, plural } from '../format';
 import { usePlayerStore } from '../player/store';
@@ -105,21 +106,30 @@ export function AlbumPreviewView({ catalogId, type = 'album' }: { catalogId: str
     tick();
   }
 
+  /** Abre o álbum/playlist importado no lugar da prévia: o "voltar" leva de volta à busca. */
+  function openLocal(id: number) {
+    replace(isPlaylist ? { kind: 'playlist', id } : { kind: 'album', id });
+  }
+
   async function importAlbum() {
     if (!data || importingAlbum) return;
     setImportingAlbum(true);
+    const title = data.album.title;
     try {
-      if (isPlaylist) {
-        const { playlistId } = await send<{ playlistId: number }>('POST', '/import/playlist', { catalogId: data.catalogId });
-        // Substitui a prévia: o "voltar" da playlist importada leva de volta à busca.
-        replace({ kind: 'playlist', id: playlistId });
-        return;
-      }
-      const { albumId } = await send<{ albumId: number }>('POST', '/import/album', { catalogId: data.catalogId });
-      replace({ kind: 'album', id: albumId });
+      const id = isPlaylist
+        ? (await send<{ playlistId: number }>('POST', '/import/playlist', { catalogId: data.catalogId })).playlistId
+        : (await send<{ albumId: number }>('POST', '/import/album', { catalogId: data.catalogId })).albumId;
+      // A importação pode demorar (a playlist vem paginada do catálogo). Se a pessoa já saiu
+      // da prévia (ex.: foi importar outra playlist), não troca a tela em que ela está agora.
+      if (mountedRef.current) openLocal(id);
+      else useNotice.getState().show(`${isPlaylist ? 'Playlist' : 'Álbum'} "${title}" importado`, 'success');
     } catch (e) {
-      setError(errorMessage(e));
-      setImportingAlbum(false);
+      if (mountedRef.current) {
+        setError(errorMessage(e));
+        setImportingAlbum(false);
+      } else {
+        useNotice.getState().show(`Não foi possível importar "${title}": ${errorMessage(e)}`, 'error');
+      }
     }
   }
 
@@ -169,9 +179,19 @@ export function AlbumPreviewView({ catalogId, type = 'album' }: { catalogId: str
         </div>
       </div>
       <div className="actions">
-        <button className="primary" onClick={importAlbum} disabled={importingAlbum}>
-          {importingAlbum ? 'Importando…' : isPlaylist ? 'Importar playlist' : 'Importar álbum'}
-        </button>
+        {data.localId !== null && !importingAlbum ? (
+          <>
+            <button className="primary" onClick={() => openLocal(data.localId!)}>
+              {isPlaylist ? 'Abrir playlist' : 'Abrir álbum'}
+            </button>
+            {/* Reimportar não duplica: só acrescenta as faixas novas da playlist do catálogo. */}
+            {isPlaylist && <button onClick={importAlbum}>Atualizar do catálogo</button>}
+          </>
+        ) : (
+          <button className="primary" onClick={importAlbum} disabled={importingAlbum}>
+            {importingAlbum ? 'Importando…' : isPlaylist ? 'Importar playlist' : 'Importar álbum'}
+          </button>
+        )}
       </div>
 
       <ol className="tracks">

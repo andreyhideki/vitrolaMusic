@@ -83,7 +83,10 @@ export async function importTrack(catalogId: string): Promise<number> {
  * sem duplicar faixas), cadastra as faixas e enfileira os downloads.
  */
 export async function importPlaylist(catalogId: string): Promise<number> {
-  const p = await catalogApi.playlist(catalogId).catch(() => null);
+  // Falha de rede ou limite do catálogo não é "playlist não encontrada": mostra o motivo real.
+  const p = await catalogApi.playlist(catalogId).catch((err: unknown) => {
+    throw new HttpError(502, `Não foi possível consultar o catálogo: ${err instanceof Error ? err.message : String(err)}`);
+  });
   if (!p?.id) throw new HttpError(404, 'Playlist não encontrada no catálogo');
 
   const extId = `catalog:playlist:${p.id}`;

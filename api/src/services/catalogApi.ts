@@ -3,11 +3,22 @@ const BASE = process.env.CATALOG_API_URL ?? 'https://api.deezer.com';
 
 const MAX_PLAYLIST_TRACKS = 1000;
 
-async function get<T>(path: string): Promise<T> {
+/** Código de erro do catálogo para "limite de requisições" (50 a cada 5 s por IP). */
+const QUOTA_ERROR = 4;
+
+async function get<T>(path: string, attempt = 1): Promise<T> {
   const res = await fetch(`${BASE}${path}`, { signal: AbortSignal.timeout(8000) });
   if (!res.ok) throw new Error(`Catálogo externo respondeu ${res.status}`);
-  const data = (await res.json()) as T & { error?: { message: string } };
-  if (data.error) throw new Error(data.error.message);
+  const data = (await res.json()) as T & { error?: { message: string; code?: number } };
+  if (data.error) {
+    // Duas importações de playlist ao mesmo tempo (cada uma pagina a lista) mais o
+    // completeAlbums em segundo plano chegam ao limite: espera e tenta de novo.
+    if (data.error.code === QUOTA_ERROR && attempt < 4) {
+      await new Promise((r) => setTimeout(r, 2000 * attempt));
+      return get<T>(path, attempt + 1);
+    }
+    throw new Error(data.error.message);
+  }
   return data;
 }
 

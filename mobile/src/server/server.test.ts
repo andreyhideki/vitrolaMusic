@@ -218,11 +218,14 @@ describe('API local do APK', () => {
     const preview = await call('/api/preview/playlist?catalogId=55');
     expect(preview.body.album).toMatchObject({ title: 'Rock 80', artistName: 'Editor' });
     expect(preview.body.tracks).toHaveLength(2);
+    expect(preview.body.localId).toBeNull();
 
     const first = await call('/api/import/playlist', { method: 'POST', body: { catalogId: '55' } });
     expect(first.status).toBe(201);
     const again = await call('/api/import/playlist', { method: 'POST', body: { catalogId: '55' } });
     expect(again.body.playlistId).toBe(first.body.playlistId);
+    // A prévia passa a saber que a playlist já foi importada ("Abrir playlist" em vez de "Importar").
+    expect((await call('/api/preview/playlist?catalogId=55')).body.localId).toBe(first.body.playlistId);
 
     const playlist = await call(`/api/playlists/${first.body.playlistId}`);
     expect(playlist.body.name).toBe('Rock 80');
