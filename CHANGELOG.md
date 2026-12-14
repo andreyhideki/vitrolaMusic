@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.1](https://github.com/andreyhideki/vitrolaMusic/compare/v0.5.0...v0.5.1) (2026-12-14)
+
+
+### Correções
+
+* **playlists:** prévia reconhece playlist importada e importações simultâneas não se perdem ([3c9fdec](https://github.com/andreyhideki/vitrolaMusic/commit/3c9fdec8e78ac9db148efeeef1f5b9a83f4b9505))
+
 ## [0.5.0](https://github.com/andreyhideki/vitrolaMusic/compare/v0.4.0...v0.5.0) (2026-12-06)
 
 
