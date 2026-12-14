@@ -174,7 +174,7 @@ Para depurar a interface no aparelho, abra `chrome://inspect` no Chrome do Windo
 
 ### Versões (GitHub Actions)
 
-- **CI** (`.github/workflows/ci.yml`): a cada push na `main` e em PRs roda o typecheck da API, do frontend e do `mobile/` e os testes do frontend e do `mobile/`. Nos PRs (do próprio repositório) também gera um **APK de teste** assinado, anexado como artefato do workflow por 14 dias (aba *Actions* → execução do PR → *Artifacts*).
+- **CI** (`.github/workflows/ci.yml`): a cada push na `main` e em PRs roda o typecheck da API, do frontend e do `mobile/` e os testes do frontend e do `mobile/`. Nos PRs (do próprio repositório) também gera um **APK de teste** assinado, anexado como artefato do workflow por 3 dias (aba *Actions* → execução do PR → *Artifacts*).
 - **Versões automáticas** (`.github/workflows/release-please.yml`): a cada push na `main`, o [release-please](https://github.com/googleapis/release-please) abre ou atualiza um PR `chore: versão X.Y.Z` com a próxima versão nos três `package.json` e o `CHANGELOG.md`, calculados pelas mensagens de commit: `feat:` sobe o minor, `fix:`/`perf:` sobe o patch, `feat!:` ou `BREAKING CHANGE:` sobe o major. `docs:`, `ci:`, `chore:` e `refactor:` não geram versão. **O merge desse PR** cria a tag `vX.Y.Z` e o GitHub Release, e o `release.yml` gera e anexa o APK.
 - **Versão manual** (`.github/workflows/release.yml`): para pré-releases ou exceções, `make release VERSION=X.Y.Z` e depois `git push origin main vX.Y.Z`. Tags com sufixo (`v0.3.0-beta.1`) viram pré-release.
 
