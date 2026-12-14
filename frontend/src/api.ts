@@ -47,6 +47,8 @@ export interface AlbumPreviewResponse {
   album: AlbumDto;
   tracks: (TrackDto & { catalogId: string; localTrackId: number | null })[];
   catalogId: string;
+  /** Álbum ou playlist local já importado deste item do catálogo. */
+  localId: number | null;
 }
 
 export interface AppSettings {

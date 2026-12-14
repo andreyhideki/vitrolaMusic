@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { catalogApi } from '../services/catalogApi.js';
 import { db } from '../db.js';
 import { HttpError } from '../http.js';
+import * as repo from '../repo.js';
 
 const yearOf = (date?: string | null): number | null => (date ? Number(date.slice(0, 4)) || null : null);
 
@@ -58,7 +59,8 @@ previewRouter.get('/album', async (req, res) => {
   };
 
   const tracks = previewTracks(a.tracks?.data ?? [], (t) => ({ albumTitle: a.title, coverUrl: album.coverUrl, artistName: t.artist?.name ?? a.artist?.name ?? '' }));
-  res.json({ album, tracks, catalogId });
+  // Já importado: a tela mostra "Abrir álbum" em vez de "Importar".
+  res.json({ album, tracks, catalogId, localId: repo.findAlbumIdByExtId(`catalog:album:${a.id}`) });
 });
 
 previewRouter.get('/playlist', async (req, res) => {
@@ -84,5 +86,5 @@ previewRouter.get('/playlist', async (req, res) => {
     coverUrl: t.album?.cover_medium ?? null,
     artistName: t.artist?.name ?? '',
   }));
-  res.json({ album, tracks, catalogId });
+  res.json({ album, tracks, catalogId, localId: repo.findPlaylistByExtId(`catalog:playlist:${p.id}`) });
 });
