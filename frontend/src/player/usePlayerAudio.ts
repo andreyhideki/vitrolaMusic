@@ -175,6 +175,31 @@ function updateMediaSession(id: string) {
   });
 }
 
+/**
+ * Posição e estado para a notificação do navegador (Chrome no Android) e as teclas de mídia
+ * do PC: sem isso a notificação não mostra a barra de progresso nem deixa adiantar.
+ */
+function updateMediaPosition(el: HTMLAudioElement) {
+  if (!('mediaSession' in navigator)) return;
+  const ms = navigator.mediaSession;
+  ms.playbackState = !el.getAttribute('src') ? 'none' : el.paused ? 'paused' : 'playing';
+  if (!ms.setPositionState) return;
+  const duration = el.duration;
+  try {
+    if (Number.isFinite(duration) && duration > 0) {
+      ms.setPositionState({
+        duration,
+        position: Math.min(Math.max(el.currentTime, 0), duration),
+        playbackRate: el.playbackRate || 1,
+      });
+    } else {
+      ms.setPositionState();
+    }
+  } catch {
+    // posição fora da duração durante a troca de faixa: a próxima atualização corrige
+  }
+}
+
 let endedNaturally = false;
 
 async function recordPlay(skipped: boolean) {
@@ -344,6 +369,10 @@ export const playerControls = {
     clearTrack();
     const { shuffle, repeat } = store.getState();
     store.setState({ ...Q.createQueue(), shuffle, repeat, currentTrackId: null, source: null });
+    if ('mediaSession' in navigator) {
+      navigator.mediaSession.metadata = null;
+      navigator.mediaSession.playbackState = 'none';
+    }
   },
 
   play(): void {
@@ -449,6 +478,13 @@ export function usePlayerAudio(cfg: PlayerAudioConfig) {
         ['play', sync],
         ['pause', sync],
       ];
+      const onSessionChange = () => {
+        if (isActive()) updateMediaPosition(el);
+      };
+      const sessionEvents: (keyof HTMLMediaElementEventMap)[] = [
+        'play', 'pause', 'seeked', 'durationchange', 'ratechange', 'emptied',
+      ];
+      sessionEvents.forEach((name) => events.push([name, onSessionChange]));
       events.forEach(([name, fn]) => el.addEventListener(name, fn));
       return () => events.forEach(([name, fn]) => el.removeEventListener(name, fn));
     });
@@ -463,6 +499,27 @@ export function usePlayerAudio(cfg: PlayerAudioConfig) {
       ms.setActionHandler('previoustrack', () => {
         playerControls.previous();
       });
+      const trySet = (action: MediaSessionAction, handler: MediaSessionActionHandler) => {
+        try {
+          ms.setActionHandler(action, handler);
+        } catch {
+          // navegador sem suporte a esta ação
+        }
+      };
+      const seekBy = (delta: number) => {
+        const el = getAudio();
+        if (!el.getAttribute('src')) return;
+        const end = Number.isFinite(el.duration) ? el.duration : Infinity;
+        playerControls.seek(Math.min(Math.max(el.currentTime + delta, 0), end));
+      };
+      trySet('seekto', (d) => {
+        if (d.seekTime == null) return;
+        const el = getAudio();
+        if (d.fastSeek && 'fastSeek' in el) el.fastSeek(d.seekTime);
+        else playerControls.seek(d.seekTime);
+      });
+      trySet('seekbackward', (d) => seekBy(-(d.seekOffset ?? 10)));
+      trySet('seekforward', (d) => seekBy(d.seekOffset ?? 10));
     }
 
     return () => cleanups.forEach((fn) => fn());
