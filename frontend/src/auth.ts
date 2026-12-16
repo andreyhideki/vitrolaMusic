@@ -58,6 +58,7 @@ export const useAuth = create<AuthState>((set) => ({
 export function takeTokenFromUrl(): string | null {
   const match = /(?:^|[#&])token=([^&]+)/.exec(window.location.hash);
   if (!match) return null;
-  history.replaceState(null, '', window.location.pathname + window.location.search);
+  // Mantém o `history.state` (guarda do botão voltar, ver `installBrowserBack`).
+  history.replaceState(history.state, '', window.location.pathname + window.location.search);
   return decodeURIComponent(match[1]);
 }
