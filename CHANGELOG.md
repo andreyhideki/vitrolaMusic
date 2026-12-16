@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.6.0](https://github.com/andreyhideki/vitrolaMusic/compare/v0.5.1...v0.6.0) (2026-12-16)
+
+
+### Novidades
+
+* **player:** posição, estado e busca na sessão de mídia do navegador ([3dfd85e](https://github.com/andreyhideki/vitrolaMusic/commit/3dfd85ecfecf16641f71b3b4e2176af310bc3d8e))
+* **web:** botão voltar do navegador fecha modais e volta telas no app ([457b746](https://github.com/andreyhideki/vitrolaMusic/commit/457b746569bf6a5f7de6c846ee415e16b29747a2))
+
+
+### Correções
+
+* **downloads:** atualiza o yt-dlp da API para 2026.12.12 ([b228716](https://github.com/andreyhideki/vitrolaMusic/commit/b2287163c05cd4e32096294f2abfebdf03f9a178))
+
 ## [0.5.1](https://github.com/andreyhideki/vitrolaMusic/compare/v0.5.0...v0.5.1) (2026-12-14)
 
 
