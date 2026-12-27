@@ -10,6 +10,7 @@ import { PlayerAudioConfig, playerControls, usePlayerAudio } from './player/useP
 import { useTheme } from './theme';
 import { platform } from './platform';
 import { useStreaming } from './streaming';
+import { refreshDownloadPause, useDownloadPause, watchDownloadPause } from './downloadPause';
 import { takeTokenFromUrl, useAuth } from './auth';
 import { LoginView } from './views/LoginView';
 import { Sidebar } from './components/Sidebar';
@@ -19,6 +20,7 @@ import { CarPlayer } from './components/CarPlayer';
 import { startCarDetection } from './carMode';
 import { PwaReloadPrompt } from './components/PwaReloadPrompt';
 import { NoticeContainer } from './components/NoticeContainer';
+import { DownloadPauseBanner } from './components/DownloadPauseBanner';
 import { LibraryView } from './views/LibraryView';
 import { SearchView } from './views/SearchView';
 import { AlbumView } from './views/AlbumView';
@@ -103,7 +105,8 @@ function AuthenticatedApp() {
     isReady: (id) => {
       const track = useLibrary.getState().byId[id];
       if (track?.downloadStatus === 'ready') return true;
-      return useStreaming.getState().enabled;
+      // Na pausa do YouTube, só o que já está baixado toca: o player pula o resto.
+      return useStreaming.getState().enabled && !useDownloadPause.getState().pausedUntil;
     },
     getMeta: (id) => {
       const t = useLibrary.getState().byId[id];
@@ -124,7 +127,12 @@ function AuthenticatedApp() {
       const url = track?.downloadStatus !== 'ready' && useStreaming.getState().enabled
         ? `/api/tracks/${id}/stream-url`
         : `/api/tracks/${id}/stream`;
-      return platform.resolveStreamUrl ? platform.resolveStreamUrl(id, url) : url;
+      if (!platform.resolveStreamUrl) return url;
+      return Promise.resolve(platform.resolveStreamUrl(id, url)).catch(async (err: unknown) => {
+        // Se foi o limite do YouTube, o player já precisa saber antes de escolher a próxima.
+        await refreshDownloadPause();
+        throw err;
+      });
     },
   };
 
@@ -144,6 +152,8 @@ function AuthenticatedApp() {
   // APK: abre o player do carro quando o Bluetooth do carro conecta.
   useEffect(() => startCarDetection(), []);
 
+  useEffect(() => watchDownloadPause(), []);
+
   if (!settingsLoaded) return null;
 
   return (
@@ -153,6 +163,7 @@ function AuthenticatedApp() {
       <Sidebar />
       <div className="main-area">
         <Header />
+        <DownloadPauseBanner />
         <main>
           <Main view={view} />
         </main>

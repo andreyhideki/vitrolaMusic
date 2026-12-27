@@ -3,6 +3,7 @@ import { promisify } from 'node:util';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { getEffectiveMediaDir, getSettings, audioQualityArg } from '../settings.js';
+import { isBlockedError, pauseDownloads } from './downloadPause.js';
 import type { AudioProvider, TrackForDownload } from './downloader.js';
 
 const execFileAsync = promisify(execFile);
@@ -231,7 +232,8 @@ export async function getStreamUrl(track: TrackForDownload): Promise<string | nu
     const { stdout } = await execFileAsync(DOWNLOADER_BIN, [...baseArgs, query], { timeout: 60_000 });
     const url = stdout.trim().split('\n')[0];
     return url || null;
-  } catch {
+  } catch (err) {
+    if (isBlockedError(String((err as { stderr?: unknown }).stderr ?? err))) pauseDownloads();
     return null;
   }
 }

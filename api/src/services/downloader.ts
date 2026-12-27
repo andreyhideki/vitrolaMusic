@@ -5,6 +5,7 @@ import { config } from '../config.js';
 import { db } from '../db.js';
 import * as repo from '../repo.js';
 import { getEffectiveMediaDir, resolveTrackFile } from '../settings.js';
+import { downloadSucceeded, endPause, isBlockedError, isProbing, pauseDownloads, pausedUntil } from './downloadPause.js';
 import { externalProvider, isTmpExternal, removeStalePartials } from './external.js';
 import { getAudioBitrate, getLoudness } from './audio-meta.js';
 
@@ -60,8 +61,6 @@ export const localFolderProvider: AudioProvider = {
   },
 };
 
-const providers: AudioProvider[] = [localFolderProvider, externalProvider];
-
 const CONCURRENCY = 2;
 const MAX_ATTEMPTS = 3;
 /** Vagas extras para a música que a pessoa mandou tocar (e a próxima da fila). */
@@ -74,13 +73,6 @@ const MAX_URGENT_ATTEMPTS = 6;
 /** Quantas dessas tentativas usam a busca rápida (ver `YT_FAST_ARGS`); as últimas usam a completa. */
 const FAST_ATTEMPTS = 4;
 
-/**
- * O YouTube desconfiou da rede ("Sign in to confirm you're not a bot"). Vale para todas as músicas por
- * um tempo: insistir na hora só faz a pessoa esperar e prolonga o bloqueio.
- */
-const BLOCKED = /confirm you.re not a bot/i;
-const MAX_BLOCKED_ATTEMPTS = 2;
-
 const waiting: number[] = [];
 const scheduled = new Set<number>();
 /** Faixas pedidas pelo player: furam a fila e tentam de novo na hora. */
@@ -89,15 +81,84 @@ const urgent = new Set<number>();
 const retryTimers = new Map<number, ReturnType<typeof setTimeout>>();
 let active = 0;
 
+/**
+ * Faixas que esperam o YouTube liberar a rede (ver `downloadPause.ts`). Continuam `pending`
+ * ("Na fila"), sem gastar tentativas; voltam para `waiting` em `resumeParked()`.
+ */
+const parked = new Set<number>();
+let parkedTimer: ReturnType<typeof setTimeout> | undefined;
+/** Música que está testando a rede depois de uma pausa. */
+let probe: number | null = null;
+
+/** A faixa não pode usar o YouTube agora (pausa, ou outra música já está testando a rede). */
+class ParkedError extends Error {}
+
 async function findSource(track: TrackForDownload): Promise<string | null> {
-  for (const provider of providers) {
-    const found = await provider.find(track);
-    if (found) return found;
+  // A pasta de importação não depende do YouTube: vale também durante a pausa.
+  const local = await localFolderProvider.find(track);
+  if (local) return local;
+
+  if (pausedUntil() || (isProbing() && probe !== null)) throw new ParkedError();
+  if (isProbing()) probe = track.id;
+  const found = await externalProvider.find(track);
+  if (found) downloadSucceeded();
+  return found;
+}
+
+function park(trackId: number): void {
+  // A tentativa não conta: a música não teve chance de baixar.
+  db.prepare("UPDATE tracks SET download_status = 'pending', attempts = MAX(attempts - 1, 0), error = NULL WHERE id = ?").run(trackId);
+  // Na pausa o player desiste da música; no teste da rede (segundos) ele espera a vez dela.
+  if (pausedUntil()) urgent.delete(trackId);
+  parked.add(trackId);
+}
+
+/**
+ * Solta as faixas paradas se a pausa acabou: uma só enquanto a rede não foi testada, todas depois.
+ * O horário é conferido a cada chamada porque o timer atrasa com o aparelho dormindo.
+ */
+function resumeParked(): void {
+  clearTimeout(parkedTimer);
+  parkedTimer = undefined;
+  if (parked.size === 0) return;
+
+  const until = pausedUntil();
+  if (until) {
+    parkedTimer = setTimeout(resumeParked, until - Date.now() + 1000);
+    return;
   }
-  return null;
+  if (isProbing()) {
+    if (probe !== null) return; // o fim do teste chama de novo
+    // Já há alguma faixa a caminho (na fila ou baixando): ela é o teste.
+    if (scheduled.size > 0) return;
+    const order = [...parked].sort((a, b) => Number(urgent.has(b)) - Number(urgent.has(a)));
+    for (const id of order) {
+      enqueueDownload(id);
+      if (scheduled.size > 0) return; // senão, a faixa foi apagada: testa com a próxima
+    }
+    return;
+  }
+  for (const id of [...parked]) enqueueDownload(id);
+}
+
+/** A faixa está parada por causa da pausa? (O player não deve esperar por ela.) */
+export function isPausedTrack(trackId: number): boolean {
+  return parked.has(trackId) && pausedUntil() !== null;
+}
+
+export function downloadStatus(): { pausedUntil: number | null; waiting: number } {
+  resumeParked();
+  return { pausedUntil: pausedUntil(), waiting: parked.size };
+}
+
+/** Encerra a pausa a pedido da pessoa: uma música testa a rede. */
+export function resumeNow(): void {
+  endPause();
+  resumeParked();
 }
 
 export function enqueueDownload(trackId: number): void {
+  parked.delete(trackId);
   const row = repo.getTrackFile(trackId);
   if (!row || row.download_status === 'ready' || scheduled.has(trackId)) return;
 
@@ -115,6 +176,7 @@ export function downloadNow(trackId: number): void {
   if (urgent.has(trackId) && scheduled.has(trackId)) return;
 
   urgent.add(trackId);
+  parked.delete(trackId);
   console.log(`Download #${trackId} pedido pelo player (na fila: ${waiting.length}, baixando: ${active})`);
   clearTimeout(retryTimers.get(trackId));
   retryTimers.delete(trackId);
@@ -136,7 +198,9 @@ function pump(): void {
     run(id).finally(() => {
       active--;
       scheduled.delete(id);
+      if (probe === id) probe = null;
       pump();
+      resumeParked();
     });
   }
 }
@@ -199,12 +263,15 @@ async function run(trackId: number): Promise<void> {
       urgent.delete(trackId);
       return; // faixa apagada durante o download
     }
+    if (err instanceof ParkedError) return park(trackId);
+    if (isBlockedError(message)) {
+      pauseDownloads();
+      return park(trackId);
+    }
     const { attempts } = row;
     const now = urgent.has(trackId);
 
-    const urgentLimit = BLOCKED.test(message) ? MAX_BLOCKED_ATTEMPTS : MAX_URGENT_ATTEMPTS;
-
-    if (attempts < (now ? urgentLimit : MAX_ATTEMPTS)) {
+    if (attempts < (now ? MAX_URGENT_ATTEMPTS : MAX_ATTEMPTS)) {
       db.prepare("UPDATE tracks SET download_status = 'pending', error = ? WHERE id = ?").run(message, trackId);
       const retry = () => {
         retryTimers.delete(trackId);
@@ -247,6 +314,8 @@ export function clearDownloadQueue(): void {
   for (const id of waiting.splice(0)) scheduled.delete(id);
   for (const timer of retryTimers.values()) clearTimeout(timer);
   retryTimers.clear();
+  parked.clear();
+  clearTimeout(parkedTimer);
   urgent.clear();
 }
 

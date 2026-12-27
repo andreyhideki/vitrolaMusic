@@ -230,20 +230,58 @@ describe('API local do APK', () => {
     expect(files.has(original)).toBe(false);
   });
 
-  it('desiste logo quando o YouTube bloqueia a rede', async () => {
+  it('pausa a fila quando o YouTube bloqueia a rede e volta com uma música só', async () => {
     const { db } = await import('../../../api/src/db');
+    const { enqueueDownload } = await import('../../../api/src/services/downloader');
     const track = (await call('/api/library')).body.tracks[0];
     db.prepare("UPDATE tracks SET download_status = 'failed' WHERE id = ?").run(track.id);
     const usual = downloadError;
     downloadError = 'ERROR: [youtube] abc: Sign in to confirm you’re not a bot.';
     failDownloads = 10;
-    await expect(server.resolveStreamUrl(String(track.id), `/api/tracks/${track.id}/stream-url`)).rejects.toThrow('Não foi possível baixar');
+    await expect(server.resolveStreamUrl(String(track.id), `/api/tracks/${track.id}/stream-url`)).rejects.toThrow('O YouTube limitou');
+    expect(failDownloads).toBe(9); // um pedido só
+    const minutesLeft = async () => Math.round(((await call('/api/downloads/status')).body.pausedUntil - Date.now()) / 60_000);
+    expect(await minutesLeft()).toBe(15);
+
+    // Durante a pausa: tudo fica "Na fila", sem nenhum pedido novo, e o serviço do Android pode parar.
+    const { albumId, artistId } = track;
+    const add = db.prepare("INSERT INTO tracks (ext_id, title, album_id, artist_id, download_status) VALUES (?, ?, ?, ?, 'failed')");
+    const others = [1, 2, 3].map((n) => Number(add.run(`pausa:${n}`, `Pausa ${n}`, albumId, artistId).lastInsertRowid));
+    const count = (status: string) => (db.prepare('SELECT COUNT(*) AS c FROM tracks WHERE download_status = ?').get(status) as { c: number }).c;
+    await call('/api/tracks/retry', { method: 'POST', body: { trackIds: others } });
+    await vi.waitFor(async () => expect((await call('/api/downloads/status')).body.waiting).toBe(4));
+    expect(count('pending')).toBe(4);
+    expect(failDownloads).toBe(9);
+    expect(server.pendingDownloads()).toBe(0);
+    expect((await call(`/api/tracks/${track.id}/stream-url`)).status).toBe(503);
+
+    // A pasta de importação não depende do YouTube.
+    files.set('/app/external/import/Banda - Pausa 3.mp3', 'local');
+    dirs.add('/app/external/import');
+    enqueueDownload(others[2]);
+    await vi.waitFor(() => expect(count('ready')).toBe(1));
+    files.delete('/app/external/import/Banda - Pausa 3.mp3');
+    expect(await minutesLeft()).toBe(15);
+
+    // Fim da pausa com a rede ainda bloqueada: uma música testa e a pausa aumenta.
+    await call('/api/downloads/resume', { method: 'POST' });
+    await vi.waitFor(async () => expect(await minutesLeft()).toBe(30));
     expect(failDownloads).toBe(8);
 
+    // Rede liberada: uma de cada vez até a primeira dar certo, depois a fila toda.
     failDownloads = 0;
     downloadError = usual;
-    await server.resolveStreamUrl(String(track.id), `/api/tracks/${track.id}/stream-url`);
-    await vi.waitFor(async () => expect((await call(`/api/tracks/${track.id}`)).body.downloadStatus).toBe('ready'));
+    let finish = () => {};
+    holdDownload = new Promise((resolve) => (finish = resolve));
+    db.prepare("UPDATE settings SET value = '1' WHERE key = 'downloadPausedUntil'").run(); // venceu o horário
+    await call('/api/downloads/status');
+    expect(count('downloading')).toBe(1);
+    expect(count('pending')).toBe(2);
+    finish();
+    holdDownload = null;
+    await vi.waitFor(() => expect(count('ready')).toBe(4));
+    expect((await call('/api/downloads/status')).body).toEqual({ pausedUntil: null, waiting: 0 });
+    for (const id of others) await call(`/api/tracks/${id}`, { method: 'DELETE' });
   });
 
   it('a música pedida e a próxima baixam mesmo com a fila normal ocupada', async () => {

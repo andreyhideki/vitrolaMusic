@@ -6,6 +6,7 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import * as repo from '../repo.js';
 import { enqueueDownload, retryDownloads } from '../services/downloader.js';
+import { PAUSED_MESSAGE, pausedUntil } from '../services/downloadPause.js';
 import { resolveTrackFile } from '../settings.js';
 import { getStreamUrl, downloadProgress } from '../services/external.js';
 import { HttpError, idList, parseId } from '../http.js';
@@ -104,6 +105,7 @@ tracksRouter.get('/:id/stream-url', async (req, res) => {
   const id = parseId(req.params.id);
   const track = repo.getTrack(id);
   if (!track) throw new HttpError(404, 'Faixa não encontrada');
+  if (pausedUntil()) throw new HttpError(503, PAUSED_MESSAGE);
   if (activeStreams >= MAX_CONCURRENT_STREAMS) throw new HttpError(429, 'Muitas músicas tocando por streaming ao mesmo tempo. Tente de novo em instantes.');
 
   activeStreams++;

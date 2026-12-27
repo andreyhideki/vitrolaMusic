@@ -290,8 +290,7 @@ export function AlbumView({ id }: { id: number }) {
           const effectiveStatus = progress?.status ?? t.downloadStatus;
           const ready = isLocal && effectiveStatus === 'ready';
           const playable = isLocal && canPlayStatus(effectiveStatus, streaming);
-          const downloading = isLocal && effectiveStatus !== 'ready' && effectiveStatus !== 'failed';
-          const showProgress = downloading && (progress?.percent ?? 0) < 100;
+          const showProgress = isLocal && effectiveStatus === 'downloading' && (progress?.percent ?? 0) < 100;
 
           return (
             <li key={`${t.id}-${i}`} className={`track ${ready ? '' : 'unavailable'} ${isLocal && String(t.id) === currentTrackId ? 'playing' : ''}`}>
@@ -307,6 +306,7 @@ export function AlbumView({ id }: { id: number }) {
               <div className="info">
                 <div className="title">{t.title}</div>
                 <div className="muted">{t.artistName}</div>
+                {isLocal && effectiveStatus === 'pending' && <div className="muted">{STATUS_LABEL.pending}</div>}
                 {showProgress && (
                   <div className="track-progress">
                     <div className="track-progress-bar">

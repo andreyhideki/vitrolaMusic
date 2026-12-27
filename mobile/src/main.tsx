@@ -11,6 +11,7 @@ import { handleBack } from '../../frontend/src/backButton';
 import '../../frontend/src/styles.css';
 import { bootstrap } from './bootstrap';
 import { startKeepAlive } from './keepAlive';
+import { startNetworkRetry } from './networkChange';
 import { flushAll } from './server/persist';
 import { platform } from '../../frontend/src/platform';
 import { androidAudioOutput } from './audioOutput';
@@ -48,6 +49,7 @@ async function start(): Promise<void> {
 
   server.startBackgroundTasks();
   startKeepAlive(server.pendingDownloads);
+  startNetworkRetry(server);
   startMediaSession();
 }
 
