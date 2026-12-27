@@ -2,6 +2,7 @@ import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { db } from '../db.js';
 import { getEffectiveMediaDir, getSettings, audioQualityArg } from '../settings.js';
 import { isBlockedError, pauseDownloads } from './downloadPause.js';
 import type { AudioProvider, TrackForDownload } from './downloader.js';
@@ -25,6 +26,21 @@ const YT_EXTRACTOR_ARGS = 'youtube:player_client=default,android';
  * (Redmi Note 10S, 12/2026: ~7 s contra ~30 s). Em troca, dá 403 com mais frequência.
  */
 const YT_FAST_ARGS = 'youtube:player_client=visionos';
+
+/** Vídeo já encontrado para a faixa (link direto) ou, na primeira vez, a busca por artista e título. */
+function sourceQuery(track: TrackForDownload): string {
+  const row = db.prepare('SELECT source_video_id AS id FROM tracks WHERE id = ?').get(track.id) as { id: string | null } | undefined;
+  return row?.id ? `https://www.youtube.com/watch?v=${row.id}` : `ytsearch1:${track.artistName} - ${track.title}`;
+}
+
+function saveVideoId(trackId: number, videoId: string | null): void {
+  db.prepare('UPDATE tracks SET source_video_id = ? WHERE id = ?').run(videoId, trackId);
+}
+
+/** Lê o vídeo escolhido na saída do yt-dlp: "[youtube] dQw4w9WgXcQ: Downloading webpage". */
+function parseVideoId(line: string): string | null {
+  return /^\[youtube\] ([\w-]{11}): /.exec(line.trim())?.[1] ?? null;
+}
 
 /** Progresso atual dos downloads em andamento (0-100). */
 export const downloadProgress = new Map<number, number>();
@@ -120,7 +136,7 @@ export const externalProvider: AudioProvider = {
       throw new Error('A ferramenta de download não está instalada ou não está no PATH');
     }
 
-    const query = `ytsearch1:${track.artistName} - ${track.title}`;
+    const query = sourceQuery(track);
     const out = tmpPath(track.id);
     const settings = getSettings();
     const quality = audioQualityArg(settings.audioQuality);
@@ -136,6 +152,9 @@ export const externalProvider: AudioProvider = {
       downloadProgress.delete(track.id);
       if (!heldPartials.has(track.id)) partialAudio.delete(track.id);
       const message = err instanceof Error ? err.message : String(err);
+      // O vídeo continua valendo se o problema foi a rede limitada ou o link (403). Senão (ex.: vídeo
+      // removido), a próxima tentativa busca de novo.
+      if (!isBlockedError(message) && !message.includes('HTTP Error 403')) saveVideoId(track.id, null);
       throw new Error(`Falha na ferramenta de download: ${message}`);
     }
 
@@ -173,10 +192,15 @@ function runDownloader(trackId: number, out: string, quality: string, query: str
     const proc = spawn(DOWNLOADER_BIN, args, { timeout: TIMEOUT_MS });
 
     let stderr = '';
+    let videoId: string | null = null;
 
     proc.stdout.on('data', (chunk: Buffer) => {
       const lines = chunk.toString().split('\n');
       for (const line of lines) {
+        if (!videoId) {
+          videoId = parseVideoId(line);
+          if (videoId) saveVideoId(trackId, videoId);
+        }
         const pct = parsePercent(line);
         if (pct !== null) downloadProgress.set(trackId, pct);
         const partial = parsePartial(line);
@@ -213,7 +237,7 @@ export function isTmpExternal(filePath: string): boolean {
 export async function getStreamUrl(track: TrackForDownload): Promise<string | null> {
   if (!(await downloaderAvailable())) return null;
 
-  const query = `ytsearch1:${track.artistName} - ${track.title}`;
+  const query = sourceQuery(track);
   const settings = getSettings();
   const quality = audioQualityArg(settings.audioQuality);
 

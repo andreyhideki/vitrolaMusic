@@ -62,6 +62,12 @@ export const localFolderProvider: AudioProvider = {
 };
 
 const CONCURRENCY = 2;
+/**
+ * Filas grandes: depois das primeiras `freeCount` músicas vindas do YouTube, baixa uma por vez, com
+ * um intervalo sorteado entre elas. Muitos pedidos seguidos fazem o YouTube limitar a rede.
+ * Não vale para a música que a pessoa mandou tocar. (Objeto para os testes zerarem o intervalo.)
+ */
+export const pacing = { freeCount: 3, minMs: 5_000, maxMs: 15_000 };
 const MAX_ATTEMPTS = 3;
 /** Vagas extras para a música que a pessoa mandou tocar (e a próxima da fila). */
 const URGENT_EXTRA = 2;
@@ -80,6 +86,11 @@ const urgent = new Set<number>();
 /** Novas tentativas agendadas (espera entre falhas). */
 const retryTimers = new Map<number, ReturnType<typeof setTimeout>>();
 let active = 0;
+/** Pedidos ao YouTube desde que a fila começou (zera quando ela esvazia). */
+let requests = 0;
+/** Horário a partir do qual a próxima música da fila grande pode começar. */
+let nextStartAt = 0;
+let pumpTimer: ReturnType<typeof setTimeout> | undefined;
 
 /**
  * Faixas que esperam o YouTube liberar a rede (ver `downloadPause.ts`). Continuam `pending`
@@ -99,10 +110,18 @@ async function findSource(track: TrackForDownload): Promise<string | null> {
   if (local) return local;
 
   if (pausedUntil() || (isProbing() && probe !== null)) throw new ParkedError();
-  if (isProbing()) probe = track.id;
-  const found = await externalProvider.find(track);
-  if (found) downloadSucceeded();
-  return found;
+  requests++;
+  if (isProbing()) {
+    probe = track.id;
+    requests = Math.max(requests, pacing.freeCount); // acabou de ser limitada: volta devagar
+  }
+  try {
+    const found = await externalProvider.find(track);
+    if (found) downloadSucceeded();
+    return found;
+  } finally {
+    nextStartAt = Date.now() + pacing.minMs + Math.random() * (pacing.maxMs - pacing.minMs);
+  }
 }
 
 function park(trackId: number): void {
@@ -192,7 +211,20 @@ export function downloadNow(trackId: number): void {
 }
 
 function pump(): void {
-  while (waiting.length > 0 && active < CONCURRENCY + (urgent.has(waiting[0]) ? URGENT_EXTRA : 0)) {
+  clearTimeout(pumpTimer);
+  while (waiting.length > 0) {
+    const spaced = requests >= pacing.freeCount;
+    if (urgent.has(waiting[0])) {
+      if (active >= CONCURRENCY + URGENT_EXTRA) return;
+    } else {
+      if (active >= (spaced ? 1 : CONCURRENCY)) return;
+      const wait = nextStartAt - Date.now();
+      if (spaced && wait > 0) {
+        // O limite cobre a mudança do relógio do aparelho.
+        pumpTimer = setTimeout(pump, Math.min(wait, pacing.maxMs));
+        return;
+      }
+    }
     const id = waiting.shift()!;
     active++;
     run(id).finally(() => {
@@ -201,6 +233,7 @@ function pump(): void {
       if (probe === id) probe = null;
       pump();
       resumeParked();
+      if (scheduled.size === 0 && parked.size === 0 && retryTimers.size === 0) requests = 0;
     });
   }
 }
@@ -316,6 +349,7 @@ export function clearDownloadQueue(): void {
   retryTimers.clear();
   parked.clear();
   clearTimeout(parkedTimer);
+  clearTimeout(pumpTimer);
   urgent.clear();
 }
 

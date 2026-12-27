@@ -49,12 +49,15 @@ let failDownloads = 0;
 let downloadError = 'ERROR: unable to download video data: HTTP Error 403: Forbidden';
 /** Linha de progresso emitida ao começar o download (faixa que toca enquanto baixa). */
 let partialLine = '';
+/** Vídeo que a busca simulada encontra. */
+const VIDEO_ID = 'abc-DEF_123';
 let emitOutput: (e: { id: string; line: string }) => void = () => {};
 
 const exec = vi.fn(async ({ id, cmd, args }: { id: string; cmd: string; args: string[] }) => {
   if (cmd === 'yt-dlp' && args[0] === '--version') return { exitCode: 0, stdout: '2026.10.26', stderr: '' };
   if (cmd === 'yt-dlp' && args.includes('-g')) return { exitCode: 0, stdout: 'https://stream.example/audio\n', stderr: '' };
   if (cmd === 'yt-dlp') {
+    emitOutput({ id, line: `[youtube] ${VIDEO_ID}: Downloading webpage` });
     if (failDownloads > 0) {
       failDownloads--;
       return { exitCode: 1, stdout: '', stderr: downloadError };
@@ -105,6 +108,9 @@ beforeAll(async () => {
   const { bootstrap } = await import('../bootstrap');
   await bootstrap();
   server = await import('./index');
+  // Sem intervalo entre as músicas; o teste do espaçamento define o dele.
+  const { pacing } = await import('../../../api/src/services/downloader');
+  Object.assign(pacing, { minMs: 0, maxMs: 0 });
 
   // fetch externo (catálogo): simulado. /api/*: vai para os routers locais.
   const external = vi.fn(async (input: RequestInfo | URL) => {
@@ -303,6 +309,56 @@ describe('API local do APK', () => {
     finish();
     holdDownload = null;
     await vi.waitFor(() => expect(db.prepare("SELECT COUNT(*) AS c FROM tracks WHERE download_status <> 'ready'").get()).toEqual({ c: 0 }));
+    for (const id of ids) await call(`/api/tracks/${id}`, { method: 'DELETE' });
+  });
+
+  it('novas tentativas usam o vídeo já encontrado; se ele sumiu, busca de novo', async () => {
+    const { db } = await import('../../../api/src/db');
+    const track = (await call('/api/library')).body.tracks[0];
+    const videoId = () => (db.prepare('SELECT source_video_id AS v FROM tracks WHERE id = ?').get(track.id) as { v: string | null }).v;
+    const queries = (from: number) =>
+      exec.mock.calls.slice(from).map(([a]) => a).filter((a) => a.cmd === 'yt-dlp' && a.args[0] !== '--version').map((a) => a.args.at(-1));
+    const play = () => server.resolveStreamUrl(String(track.id), `/api/tracks/${track.id}/stream-url`);
+    const usual = downloadError;
+    const direct = `https://www.youtube.com/watch?v=${VIDEO_ID}`;
+    db.prepare("UPDATE tracks SET download_status = 'failed', source_video_id = NULL WHERE id = ?").run(track.id);
+
+    let from = exec.mock.calls.length;
+    failDownloads = 1; // 403: o vídeo continua valendo
+    await play();
+    expect(queries(from)).toEqual([expect.stringMatching(/^ytsearch1:/), direct]);
+    expect(videoId()).toBe(VIDEO_ID);
+
+    db.prepare("UPDATE tracks SET download_status = 'failed' WHERE id = ?").run(track.id);
+    from = exec.mock.calls.length;
+    downloadError = 'ERROR: [youtube] abc-DEF_123: Video unavailable';
+    failDownloads = 1;
+    await play();
+    downloadError = usual;
+    expect(queries(from)).toEqual([direct, expect.stringMatching(/^ytsearch1:/)]);
+  });
+
+  it('fila grande baixa uma música por vez, com intervalo; a pedida pelo player não espera', async () => {
+    const { db } = await import('../../../api/src/db');
+    const { enqueueDownload, downloadNow, pacing } = await import('../../../api/src/services/downloader');
+    const { albumId, artistId } = (await call('/api/library')).body.tracks[0];
+    const add = db.prepare("INSERT INTO tracks (ext_id, title, album_id, artist_id, download_status) VALUES (?, ?, ?, ?, 'pending')");
+    const ids = [1, 2, 3, 4, 5, 6].map((n) => Number(add.run(`ritmo:${n}`, `Ritmo ${n}`, albumId, artistId).lastInsertRowid));
+    const ready = () => (db.prepare("SELECT COUNT(*) AS c FROM tracks WHERE ext_id LIKE 'ritmo:%' AND download_status = 'ready'").get() as { c: number }).c;
+
+    Object.assign(pacing, { minMs: 300, maxMs: 400 });
+    try {
+      ids.forEach(enqueueDownload);
+      await vi.waitFor(() => expect(ready()).toBeGreaterThanOrEqual(3));
+      await new Promise((r) => setTimeout(r, 100));
+      const before = ready();
+      expect(before).toBeLessThan(5); // as outras esperam o intervalo
+      downloadNow(ids[5]);
+      await vi.waitFor(() => expect(ready()).toBe(before + 1), { timeout: 150, interval: 10 });
+      await vi.waitFor(() => expect(ready()).toBe(6), { timeout: 3000 });
+    } finally {
+      Object.assign(pacing, { minMs: 0, maxMs: 0 });
+    }
     for (const id of ids) await call(`/api/tracks/${id}`, { method: 'DELETE' });
   });
 
