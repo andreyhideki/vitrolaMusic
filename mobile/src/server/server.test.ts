@@ -44,10 +44,22 @@ vi.mock('@capacitor/filesystem', () => ({
 /** Quando definido, o download do yt-dlp espera esta promessa (simula um download em andamento). */
 let holdDownload: Promise<void> | null = null;
 
-const exec = vi.fn(async ({ cmd, args }: { cmd: string; args: string[] }) => {
+/** Quantos downloads seguidos ainda vão falhar com o 403 do YouTube. */
+let failDownloads = 0;
+let downloadError = 'ERROR: unable to download video data: HTTP Error 403: Forbidden';
+/** Linha de progresso emitida ao começar o download (faixa que toca enquanto baixa). */
+let partialLine = '';
+let emitOutput: (e: { id: string; line: string }) => void = () => {};
+
+const exec = vi.fn(async ({ id, cmd, args }: { id: string; cmd: string; args: string[] }) => {
   if (cmd === 'yt-dlp' && args[0] === '--version') return { exitCode: 0, stdout: '2026.10.26', stderr: '' };
   if (cmd === 'yt-dlp' && args.includes('-g')) return { exitCode: 0, stdout: 'https://stream.example/audio\n', stderr: '' };
   if (cmd === 'yt-dlp') {
+    if (failDownloads > 0) {
+      failDownloads--;
+      return { exitCode: 1, stdout: '', stderr: downloadError };
+    }
+    if (partialLine) emitOutput({ id, line: partialLine });
     if (holdDownload) await holdDownload;
     files.set(args[args.indexOf('-o') + 1], 'mp3-bytes');
     return { exitCode: 0, stdout: '', stderr: '' };
@@ -57,7 +69,10 @@ const exec = vi.fn(async ({ cmd, args }: { cmd: string; args: string[] }) => {
 });
 
 vi.mock('../native', () => ({
-  Vitrola: { exec, kill: vi.fn(), setKeepAlive: vi.fn(), addListener: vi.fn(async () => ({ remove: vi.fn() })) },
+  Vitrola: { exec, kill: vi.fn(), setKeepAlive: vi.fn(), addListener: vi.fn(async (_event: string, fn: typeof emitOutput) => {
+    emitOutput = fn;
+    return { remove: vi.fn() };
+  }) },
 }));
 
 // No Node o sql.js acha o WASM sozinho (ao lado do .js); o `locateFile` do app é para o WebView.
@@ -182,8 +197,75 @@ describe('API local do APK', () => {
     // Arquivo local: URL do WebView com o nome codificado (o "#" não pode virar fragmento).
     const src = await server.resolveStreamUrl(String(track.id), `/api/tracks/${track.id}/stream`);
     expect(src).toContain('Faixa%20%231.mp3');
-    // Streaming sem download: URL direta do yt-dlp.
-    expect(await server.resolveStreamUrl(String(track.id), `/api/tracks/${track.id}/stream-url`)).toBe('https://stream.example/audio');
+    // Pedida como streaming, mas já baixada: toca o arquivo.
+    expect(await server.resolveStreamUrl(String(track.id), `/api/tracks/${track.id}/stream-url`)).toBe(src);
+  });
+
+  it('toca durante o download: insiste após o 403 e devolve o arquivo parcial', async () => {
+    const { db } = await import('../../../api/src/db');
+    const { releasePartial } = await import('../../../api/src/services/external');
+    const track = (await call('/api/library')).body.tracks[0];
+    db.prepare("UPDATE tracks SET download_status = 'failed', attempts = 3 WHERE id = ?").run(track.id);
+
+    let finish = () => {};
+    holdDownload = new Promise((resolve) => (finish = resolve));
+    failDownloads = 2;
+    const original = `/app/files/vitrola/media/tmp-download-${track.id}.webm`;
+    partialLine = `[download]  10.0%|100000|1000000|${original}`;
+
+    const url = await server.resolveStreamUrl(String(track.id), `/api/tracks/${track.id}/stream-url`);
+    expect(url).toBe(`https://localhost/_vitrola_media_${original}?total=1000000`);
+    expect(failDownloads).toBe(0);
+    expect(exec.mock.lastCall![0].args).toContain('youtube:player_client=visionos'); // busca rápida
+    expect((await call(`/api/tracks/${track.id}`)).body.downloadStatus).toBe('downloading');
+
+    // Terminou: o MP3 fica pronto, e o original só some quando o player larga a faixa.
+    files.set(original, 'webm');
+    finish();
+    holdDownload = null;
+    partialLine = '';
+    await vi.waitFor(async () => expect((await call(`/api/tracks/${track.id}`)).body.downloadStatus).toBe('ready'));
+    expect(files.has(original)).toBe(true);
+    await releasePartial(track.id);
+    expect(files.has(original)).toBe(false);
+  });
+
+  it('desiste logo quando o YouTube bloqueia a rede', async () => {
+    const { db } = await import('../../../api/src/db');
+    const track = (await call('/api/library')).body.tracks[0];
+    db.prepare("UPDATE tracks SET download_status = 'failed' WHERE id = ?").run(track.id);
+    const usual = downloadError;
+    downloadError = 'ERROR: [youtube] abc: Sign in to confirm you’re not a bot.';
+    failDownloads = 10;
+    await expect(server.resolveStreamUrl(String(track.id), `/api/tracks/${track.id}/stream-url`)).rejects.toThrow('Não foi possível baixar');
+    expect(failDownloads).toBe(8);
+
+    failDownloads = 0;
+    downloadError = usual;
+    await server.resolveStreamUrl(String(track.id), `/api/tracks/${track.id}/stream-url`);
+    await vi.waitFor(async () => expect((await call(`/api/tracks/${track.id}`)).body.downloadStatus).toBe('ready'));
+  });
+
+  it('a música pedida e a próxima baixam mesmo com a fila normal ocupada', async () => {
+    const { db } = await import('../../../api/src/db');
+    const { enqueueDownload, downloadNow } = await import('../../../api/src/services/downloader');
+    const { albumId, artistId } = (await call('/api/library')).body.tracks[0];
+    const add = db.prepare("INSERT INTO tracks (ext_id, title, album_id, artist_id, download_status) VALUES (?, ?, ?, ?, 'pending')");
+    const ids = [1, 2, 3, 4, 5].map((n) => Number(add.run(`teste:${n}`, `Fila ${n}`, albumId, artistId).lastInsertRowid));
+    const downloading = () => db.prepare("SELECT id FROM tracks WHERE download_status = 'downloading' ORDER BY id").all().map((r: any) => r.id);
+
+    let finish = () => {};
+    holdDownload = new Promise((resolve) => (finish = resolve));
+    ids.forEach(enqueueDownload);
+    expect(downloading()).toEqual(ids.slice(0, 2));
+    downloadNow(ids[3]);
+    downloadNow(ids[4]);
+    expect(downloading()).toEqual([ids[0], ids[1], ids[3], ids[4]]);
+
+    finish();
+    holdDownload = null;
+    await vi.waitFor(() => expect(db.prepare("SELECT COUNT(*) AS c FROM tracks WHERE download_status <> 'ready'").get()).toEqual({ c: 0 }));
+    for (const id of ids) await call(`/api/tracks/${id}`, { method: 'DELETE' });
   });
 
   it('abre o álbum pela cópia do catálogo salva na importação, sem esperar a rede', async () => {

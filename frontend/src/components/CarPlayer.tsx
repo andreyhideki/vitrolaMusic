@@ -19,7 +19,7 @@ export function CarPlayer() {
   const carName = useCarMode((s) => s.carName);
   const currentId = usePlayerStore((s) => s.currentTrackId);
   const track = useLibrary((s) => (currentId ? s.byId[currentId] : undefined));
-  const { position, duration, playing } = usePlayback();
+  const { position, duration, playing, loading } = usePlayback();
   const shuffle = usePlayerStore((s) => s.shuffle);
   const repeat = usePlayerStore((s) => s.repeat);
   const color = useCoverColor(open ? track?.coverUrl : null);
@@ -91,7 +91,7 @@ export function CarPlayer() {
           <div className="car-info">
             {sourceLabel && <div className="car-source">{sourceLabel}</div>}
             <div className="car-title">{track?.title ?? 'Nada tocando'}</div>
-            <div className="car-artist">{track?.artistName ?? ''}</div>
+            <div className="car-artist">{loading ? 'Carregando…' : track?.artistName ?? ''}</div>
           </div>
         </div>
 
