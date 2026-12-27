@@ -36,6 +36,14 @@ export async function detectMediaRangeMode(): Promise<boolean> {
 }
 
 /**
+ * URL de uma música que ainda está baixando: o `MediaWebViewClient` responde com o tamanho final
+ * e vai entregando os dados conforme chegam (`GrowingFileInputStream.java`).
+ */
+export function partialFileUrl(absPath: string, totalBytes: number): string {
+  return `${location.origin}${MEDIA_PREFIX}${encodePath(absPath)}?total=${totalBytes}${webViewSlicesRange ? '&wv=1' : ''}`;
+}
+
+/**
  * URL que o `<audio>` do WebView toca para um arquivo local. É servida pelo
  * `MediaWebViewClient` (Android), que respeita Range (seek e crossfade).
  */

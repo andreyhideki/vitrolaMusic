@@ -3,6 +3,7 @@ import { send } from '../api';
 import { usePlayerStore } from './store';
 import { usePlayback } from './playback';
 import * as Q from './queue';
+import { useNotice } from '../notice';
 import type { View } from '../nav';
 
 export interface TrackMeta {
@@ -216,11 +217,48 @@ async function recordPlay(skipped: boolean) {
   }).catch(() => {});
 }
 
-async function loadTrack(id: string, autoplay: boolean, fadeInMs = 0) {
+/** Se o áudio demora mais que isto para ficar disponível, silencia a anterior e mostra "Carregando…". */
+const LOADING_AFTER_MS = 250;
+/** Falhas seguidas até parar de pular (sem internet, pularia a fila inteira). */
+const MAX_LOAD_FAILURES = 3;
+let loadFailures = 0;
+/** Identifica o carregamento mais recente: respostas de pedidos antigos são descartadas. */
+let loadSeq = 0;
+
+function cancelLoading() {
+  loadSeq++;
+  if (usePlayback.getState().loading) usePlayback.setState({ loading: false });
+}
+
+/** A faixa atual não toca: avisa e passa para a próxima, até `MAX_LOAD_FAILURES` seguidas. */
+function skipFailed(id: string) {
+  const title = config.getMeta?.(id)?.title;
+  useNotice.getState().show(title ? `Não foi possível tocar "${title}"` : 'Não foi possível tocar esta música', 'error');
+  if (++loadFailures >= MAX_LOAD_FAILURES) {
+    loadFailures = 0;
+    cancelLoading();
+    clearTrack();
+    return;
+  }
+  void playerControls.next();
+}
+
+/** Devolve false se a faixa não carregou (falhou ou a pessoa trocou de música no meio). */
+async function loadTrack(id: string, autoplay: boolean, fadeInMs = 0): Promise<boolean> {
   endedNaturally = false;
   const el = getAudio();
+  cancelLoading();
+  const seq = loadSeq;
+  const slow = setTimeout(() => {
+    if (seq !== loadSeq) return;
+    unload(el);
+    usePlayback.setState({ loading: true, position: 0, duration: 0, playing: false });
+  }, LOADING_AFTER_MS);
   try {
-    el.src = await urlFor(id);
+    const url = await urlFor(id);
+    if (seq !== loadSeq) return false; // a pessoa já escolheu outra música ou pausou
+    usePlayback.setState({ loading: false });
+    el.src = url;
     elTrack.set(el, id);
     resetFade(el, fadeInMs > 0 ? 0 : 1);
     updateMediaSession(id);
@@ -229,8 +267,15 @@ async function loadTrack(id: string, autoplay: boolean, fadeInMs = 0) {
       if (fadeInMs > 0) fadeTo(el, 1, fadeInMs);
       send('POST', `/tracks/${id}/played`).catch(() => {});
     }
-  } catch {
-    playerControls.next();
+    return true;
+  } catch (err) {
+    console.error(`Falha ao carregar a faixa ${id}:`, err);
+    if (seq !== loadSeq) return false;
+    usePlayback.setState({ loading: false });
+    skipFailed(id);
+    return false;
+  } finally {
+    clearTimeout(slow);
   }
 }
 
@@ -245,7 +290,11 @@ async function preloadNext() {
   if (!trackId || !config.isReady(trackId)) return;
   preloader ??= new Audio();
   preloader.preload = 'auto';
-  preloader.src = await urlFor(trackId);
+  try {
+    preloader.src = await urlFor(trackId);
+  } catch {
+    // sem pré-carga: a falha é tratada quando chegar a vez da faixa
+  }
 }
 
 /**
@@ -275,10 +324,14 @@ async function go(from: Q.QueueState, advance: Advance, fadeInMs = 0): Promise<s
   const id = step.trackId !== null && config.isReady(step.trackId) ? step.trackId : null;
   store.setState({ ...step.state, currentTrackId: id });
 
-  if (id) await loadTrack(id, true, fadeInMs);
-  else clearTrack();
+  if (id) {
+    if (!(await loadTrack(id, true, fadeInMs))) return id;
+  } else {
+    cancelLoading();
+    clearTrack();
+  }
 
-  preloadNext();
+  void preloadNext();
   return id;
 }
 
@@ -351,6 +404,7 @@ export const playerControls = {
   },
 
   async togglePlay(): Promise<void> {
+    if (usePlayback.getState().loading) return; // já vai tocar assim que chegar
     const el = getAudio();
     if (!el.getAttribute('src')) {
       // Após recarregar a página, a faixa atual existe mas o src ainda não foi carregado.
@@ -365,6 +419,7 @@ export const playerControls = {
   /** Para tudo e esvazia a fila (ex.: depois de apagar a biblioteca). */
   reset(): void {
     stopOutgoing();
+    cancelLoading();
     endedNaturally = true; // não registra a faixa interrompida como pulada
     clearTrack();
     const { shuffle, repeat } = store.getState();
@@ -383,6 +438,7 @@ export const playerControls = {
 
   pause(): void {
     stopOutgoing();
+    cancelLoading();
     const el = getAudio();
     // Pausar no meio do fade de entrada: volta ao volume cheio ao retomar.
     if (fades.has(el)) resetFade(el, 1);
@@ -456,12 +512,14 @@ export function usePlayerAudio(cfg: PlayerAudioConfig) {
       };
       const onTime = () => {
         sync();
+        if (isActive() && el.currentTime > 0) loadFailures = 0;
         maybeStartCrossfade(el);
       };
 
       // Faixa com erro de reprodução (ou removida do servidor): pula para a próxima.
       const onError = () => {
-        if (isActive() && el.getAttribute('src')) playerControls.next();
+        const id = elTrack.get(el);
+        if (isActive() && el.getAttribute('src') && id) skipFailed(id);
       };
       const onEnded = () => {
         if (!isActive()) return;

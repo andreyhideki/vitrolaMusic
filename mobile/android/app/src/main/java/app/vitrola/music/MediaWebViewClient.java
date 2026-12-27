@@ -33,6 +33,10 @@ public class MediaWebViewClient extends BridgeWebViewClient {
     private static final String PROBE = PREFIX + "/__probe__";
     private static final Pattern RANGE = Pattern.compile("^bytes=(\\d*)-(\\d*)$");
     private static final Map<String, String> MIME = new HashMap<>();
+    /** Áudio original que o yt-dlp está baixando (api/src/services/external.ts), antes de virar MP3. */
+    private static final Pattern PARTIAL_NAME = Pattern.compile("^tmp-download-\\d+\\.(webm|m4a|mp4|opus|ogg)$");
+    /** Sem dados novos por este tempo, desiste. Cobre uma nova tentativa do download. */
+    private static final long PARTIAL_STALL_MS = 60_000;
 
     static {
         MIME.put("mp3", "audio/mpeg");
@@ -58,7 +62,10 @@ public class MediaWebViewClient extends BridgeWebViewClient {
         if ("localhost".equals(url.getHost()) && path != null && path.startsWith(PREFIX + "/")) {
             if (path.equals(PROBE)) return probe();
             boolean webViewSlices = "1".equals(url.getQueryParameter("wv"));
-            return serve(path.substring(PREFIX.length()), request.getRequestHeaders(), webViewSlices);
+            String filePath = path.substring(PREFIX.length());
+            String total = url.getQueryParameter("total");
+            if (total != null) return servePartial(filePath, total, request.getRequestHeaders(), webViewSlices);
+            return serve(filePath, request.getRequestHeaders(), webViewSlices);
         }
         return super.shouldInterceptRequest(view, request);
     }
@@ -147,6 +154,48 @@ public class MediaWebViewClient extends BridgeWebViewClient {
             return new WebResourceResponse(mime, null, 206, "Partial Content", headers, new LimitedInputStream(in, length));
         } catch (IOException | NumberFormatException e) {
             return error(500, "Internal Error");
+        }
+    }
+
+    /**
+     * Música ainda baixando ({@code ?total=<tamanho final>}): responde como se o arquivo estivesse
+     * completo, e a leitura espera o que falta chegar (ver {@link GrowingFileInputStream}).
+     * Com {@code webViewSlices}, vale a mesma regra do {@link #serve}: o WebView pula até o início.
+     */
+    private WebResourceResponse servePartial(String filePath, String totalParam, Map<String, String> requestHeaders, boolean webViewSlices) {
+        try {
+            File file = new File(filePath).getCanonicalFile();
+            Matcher name = PARTIAL_NAME.matcher(file.getName());
+            if (!file.getPath().startsWith(root.getCanonicalPath() + File.separator) || !name.matches()) return error(404, "Not Found");
+            long size = Long.parseLong(totalParam);
+            if (size <= 0) return error(404, "Not Found");
+
+            String ext = name.group(1);
+            String mime = "webm".equals(ext) ? "audio/webm" : "mp4".equals(ext) ? "audio/mp4" : MIME.get(ext);
+            Map<String, String> headers = new HashMap<>();
+            headers.put("Accept-Ranges", "bytes");
+            headers.put("Cache-Control", "no-store");
+
+            String range = requestHeaders.get("Range");
+            if (range == null) range = requestHeaders.get("range");
+            if (range == null) {
+                headers.put("Content-Length", String.valueOf(size));
+                return new WebResourceResponse(mime, null, 200, "OK", headers, new GrowingFileInputStream(file, 0, size, PARTIAL_STALL_MS));
+            }
+
+            Matcher m = RANGE.matcher(range.trim());
+            if (!m.matches() || (m.group(1).isEmpty() && m.group(2).isEmpty())) return unsatisfiable(size);
+            boolean suffix = m.group(1).isEmpty();
+            long start = suffix ? Math.max(size - Long.parseLong(m.group(2)), 0) : Long.parseLong(m.group(1));
+            long end = suffix || m.group(2).isEmpty() ? size - 1 : Math.min(Long.parseLong(m.group(2)), size - 1);
+            if (start >= size || start > end) return unsatisfiable(size);
+
+            headers.put("Content-Range", "bytes " + start + "-" + end + "/" + size);
+            if (!webViewSlices) headers.put("Content-Length", String.valueOf(end - start + 1));
+            InputStream in = new GrowingFileInputStream(file, webViewSlices ? 0 : start, end + 1, PARTIAL_STALL_MS);
+            return new WebResourceResponse(mime, null, 206, "Partial Content", headers, in);
+        } catch (IOException | NumberFormatException e) {
+            return error(404, "Not Found");
         }
     }
 

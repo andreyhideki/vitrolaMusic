@@ -5,13 +5,15 @@ import { config } from '../config.js';
 import { db } from '../db.js';
 import * as repo from '../repo.js';
 import { getEffectiveMediaDir, resolveTrackFile } from '../settings.js';
-import { externalProvider, isTmpExternal } from './external.js';
+import { externalProvider, isTmpExternal, removeStalePartials } from './external.js';
 import { getAudioBitrate, getLoudness } from './audio-meta.js';
 
 export interface TrackForDownload {
   id: number;
   title: string;
   artistName: string;
+  /** A pessoa está esperando para ouvir: prefere a busca mais rápida, mesmo que falhe mais. */
+  fast?: boolean;
 }
 
 /**
@@ -62,9 +64,29 @@ const providers: AudioProvider[] = [localFolderProvider, externalProvider];
 
 const CONCURRENCY = 2;
 const MAX_ATTEMPTS = 3;
+/** Vagas extras para a música que a pessoa mandou tocar (e a próxima da fila). */
+const URGENT_EXTRA = 2;
+/**
+ * Tentativas da música pedida, sem espera entre elas: o YouTube às vezes devolve um link que
+ * responde 403, e uma nova extração costuma vir com um link bom.
+ */
+const MAX_URGENT_ATTEMPTS = 6;
+/** Quantas dessas tentativas usam a busca rápida (ver `YT_FAST_ARGS`); as últimas usam a completa. */
+const FAST_ATTEMPTS = 4;
+
+/**
+ * O YouTube desconfiou da rede ("Sign in to confirm you're not a bot"). Vale para todas as músicas por
+ * um tempo: insistir na hora só faz a pessoa esperar e prolonga o bloqueio.
+ */
+const BLOCKED = /confirm you.re not a bot/i;
+const MAX_BLOCKED_ATTEMPTS = 2;
 
 const waiting: number[] = [];
 const scheduled = new Set<number>();
+/** Faixas pedidas pelo player: furam a fila e tentam de novo na hora. */
+const urgent = new Set<number>();
+/** Novas tentativas agendadas (espera entre falhas). */
+const retryTimers = new Map<number, ReturnType<typeof setTimeout>>();
 let active = 0;
 
 async function findSource(track: TrackForDownload): Promise<string | null> {
@@ -81,12 +103,34 @@ export function enqueueDownload(trackId: number): void {
 
   db.prepare("UPDATE tracks SET download_status = 'pending' WHERE id = ?").run(trackId);
   scheduled.add(trackId);
-  waiting.push(trackId);
+  if (urgent.has(trackId)) waiting.unshift(trackId);
+  else waiting.push(trackId);
+  pump();
+}
+
+/** Baixa agora: a pessoa mandou tocar esta faixa, que ainda não está no aparelho. */
+export function downloadNow(trackId: number): void {
+  const row = repo.getTrackFile(trackId);
+  if (!row || row.download_status === 'ready') return;
+  if (urgent.has(trackId) && scheduled.has(trackId)) return;
+
+  urgent.add(trackId);
+  console.log(`Download #${trackId} pedido pelo player (na fila: ${waiting.length}, baixando: ${active})`);
+  clearTimeout(retryTimers.get(trackId));
+  retryTimers.delete(trackId);
+  db.prepare('UPDATE tracks SET attempts = 0, error = NULL WHERE id = ?').run(trackId);
+
+  const queued = waiting.indexOf(trackId);
+  if (queued >= 0) waiting.splice(queued, 1);
+  else if (scheduled.has(trackId)) return; // já está baixando: só passa a tentar de novo na hora
+  else db.prepare("UPDATE tracks SET download_status = 'pending' WHERE id = ?").run(trackId);
+  scheduled.add(trackId);
+  waiting.unshift(trackId);
   pump();
 }
 
 function pump(): void {
-  while (active < CONCURRENCY && waiting.length > 0) {
+  while (waiting.length > 0 && active < CONCURRENCY + (urgent.has(waiting[0]) ? URGENT_EXTRA : 0)) {
     const id = waiting.shift()!;
     active++;
     run(id).finally(() => {
@@ -114,7 +158,9 @@ async function run(trackId: number): Promise<void> {
   };
 
   try {
-    const source = await findSource({ id: trackId, title: track.title, artistName: track.artistName });
+    const { attempts: attempt } = db.prepare('SELECT attempts FROM tracks WHERE id = ?').get(trackId) as { attempts: number };
+    const fast = urgent.has(trackId) && attempt <= FAST_ATTEMPTS;
+    const source = await findSource({ id: trackId, title: track.title, artistName: track.artistName, fast });
     step('fonte');
     if (!source) throw new Error('Nenhuma fonte de áudio encontrada para a faixa');
 
@@ -123,6 +169,7 @@ async function run(trackId: number): Promise<void> {
     await fs.copyFile(source, dest);
     // A faixa pode ter sido apagada durante o download (ex.: "Apagar tudo"): não deixa arquivo órfão.
     if (!repo.getTrackFile(trackId)) {
+      urgent.delete(trackId);
       await fs.rm(dest, { force: true });
       if (isTmpExternal(source)) await fs.rm(source, { force: true });
       return;
@@ -141,19 +188,32 @@ async function run(trackId: number): Promise<void> {
 
     const done = db.prepare("UPDATE tracks SET download_status = 'ready', file_path = ?, bitrate_kbps = ?, loudness_lufs = ?, error = NULL WHERE id = ?")
       .run(dest, bitrateKbps, loudnessLufs, trackId);
+    urgent.delete(trackId);
     // Apagada durante a medição (ex.: "Apagar tudo"): o UPDATE não pegou nenhuma linha, então o arquivo ficou órfão.
     if (done.changes === 0) await fs.rm(dest, { force: true });
     else console.log(`Download #${trackId} pronto em ${((Date.now() - started) / 1000).toFixed(1)}s (${steps.join(', ')}): ${track.title}`);
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Erro desconhecido';
     const row = db.prepare('SELECT attempts FROM tracks WHERE id = ?').get(trackId) as { attempts: number } | undefined;
-    if (!row) return; // faixa apagada durante o download
+    if (!row) {
+      urgent.delete(trackId);
+      return; // faixa apagada durante o download
+    }
     const { attempts } = row;
+    const now = urgent.has(trackId);
 
-    if (attempts < MAX_ATTEMPTS) {
+    const urgentLimit = BLOCKED.test(message) ? MAX_BLOCKED_ATTEMPTS : MAX_URGENT_ATTEMPTS;
+
+    if (attempts < (now ? urgentLimit : MAX_ATTEMPTS)) {
       db.prepare("UPDATE tracks SET download_status = 'pending', error = ? WHERE id = ?").run(message, trackId);
-      setTimeout(() => enqueueDownload(trackId), 5000 * attempts);
+      const retry = () => {
+        retryTimers.delete(trackId);
+        enqueueDownload(trackId);
+      };
+      // O setTimeout também deixa o `run()` atual sair da fila antes de entrar de novo.
+      retryTimers.set(trackId, setTimeout(retry, now ? 0 : 5000 * attempts));
     } else {
+      urgent.delete(trackId);
       db.prepare("UPDATE tracks SET download_status = 'failed', error = ? WHERE id = ?").run(message, trackId);
     }
   }
@@ -185,11 +245,16 @@ export async function retryDownloads(trackIds: number[]): Promise<number[]> {
 /** Esvazia a fila de downloads (os que já estão em andamento terminam e descartam o arquivo). */
 export function clearDownloadQueue(): void {
   for (const id of waiting.splice(0)) scheduled.delete(id);
+  for (const timer of retryTimers.values()) clearTimeout(timer);
+  retryTimers.clear();
+  urgent.clear();
 }
 
 /** Ao iniciar, retoma downloads que ficaram pendentes ou em andamento. */
 export function resumeDownloads(): void {
   db.prepare("UPDATE tracks SET download_status = 'pending' WHERE download_status = 'downloading'").run();
   const rows = db.prepare("SELECT id FROM tracks WHERE download_status = 'pending'").all() as { id: number }[];
-  for (const r of rows) enqueueDownload(r.id);
+  void removeStalePartials()
+    .catch((err) => console.error('Falha ao apagar downloads temporários', err))
+    .finally(() => rows.forEach((r) => enqueueDownload(r.id)));
 }

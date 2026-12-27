@@ -19,9 +19,64 @@ const TIMEOUT_MS = 180_000;
  * 'android' fica como reserva para restrições do cliente web (SABR).
  */
 const YT_EXTRACTOR_ARGS = 'youtube:player_client=default,android';
+/**
+ * Só o cliente que não exige resolver o desafio JavaScript do YouTube, lento no celular
+ * (Redmi Note 10S, 12/2026: ~7 s contra ~30 s). Em troca, dá 403 com mais frequência.
+ */
+const YT_FAST_ARGS = 'youtube:player_client=visionos';
 
 /** Progresso atual dos downloads em andamento (0-100). */
 export const downloadProgress = new Map<number, number>();
+
+/** Áudio original (antes de virar MP3) de um download em andamento. */
+export interface PartialAudio {
+  /** Nome final; enquanto baixa, os dados estão em `<file>.part`. */
+  file: string;
+  downloaded: number;
+  total: number;
+}
+
+/**
+ * Downloads que já dá para tocar antes de terminar (usado pelo APK). O registro e o arquivo
+ * somem quando o MP3 fica pronto, a não ser que o player esteja usando (`holdPartial`).
+ */
+export const partialAudio = new Map<number, PartialAudio>();
+const heldPartials = new Set<number>();
+
+/** O player vai tocar o áudio original: não apaga quando o download terminar. */
+export function holdPartial(trackId: number): void {
+  heldPartials.add(trackId);
+}
+
+/** O player largou a faixa. Se ela ainda está baixando, o próprio download apaga ao terminar. */
+export async function releasePartial(trackId: number): Promise<void> {
+  heldPartials.delete(trackId);
+  if (!downloadProgress.has(trackId)) await dropPartial(trackId);
+}
+
+async function dropPartial(trackId: number): Promise<void> {
+  const partial = partialAudio.get(trackId);
+  partialAudio.delete(trackId);
+  if (partial) await fs.rm(partial.file, { force: true });
+}
+
+/** Apaga os originais que sobraram de uma execução anterior (os `.part` ficam: o yt-dlp os continua). */
+export async function removeStalePartials(): Promise<void> {
+  const dir = getEffectiveMediaDir();
+  const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
+  for (const e of entries) {
+    if (/^tmp-download-\d+\.(webm|m4a|mp4|opus|ogg)$/.test(e.name)) await fs.rm(path.join(dir, e.name), { force: true });
+  }
+}
+
+/** Lê a linha de `PROGRESS_TEMPLATE`: "[download]  12.3%|<baixado>|<total>|<arquivo>". */
+function parsePartial(line: string): PartialAudio | null {
+  const m = /^\[download\][^|]*\|(\d+)\|(\d+)\|(.+)$/.exec(line.trim());
+  return m ? { downloaded: Number(m[1]), total: Number(m[2]), file: m[3] } : null;
+}
+
+const PROGRESS_TEMPLATE =
+  '[download] %(progress._percent_str)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.filename)s';
 
 function tmpPath(trackId: number): string {
   return path.join(getEffectiveMediaDir(), `${TMP_PREFIX}${trackId}.mp3`);
@@ -74,15 +129,17 @@ export const externalProvider: AudioProvider = {
     downloadProgress.set(track.id, 0);
 
     try {
-      await runDownloader(track.id, out, quality, query);
+      await runDownloader(track.id, out, quality, query, track.fast ? YT_FAST_ARGS : YT_EXTRACTOR_ARGS);
     } catch (err) {
       await fs.rm(out, { force: true });
       downloadProgress.delete(track.id);
+      if (!heldPartials.has(track.id)) partialAudio.delete(track.id);
       const message = err instanceof Error ? err.message : String(err);
       throw new Error(`Falha na ferramenta de download: ${message}`);
     }
 
     downloadProgress.delete(track.id);
+    if (!heldPartials.has(track.id)) await dropPartial(track.id);
 
     try {
       await fs.access(out);
@@ -93,7 +150,7 @@ export const externalProvider: AudioProvider = {
   },
 };
 
-function runDownloader(trackId: number, out: string, quality: string, query: string): Promise<void> {
+function runDownloader(trackId: number, out: string, quality: string, query: string, extractorArgs: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const args = [
       '--no-playlist',
@@ -102,9 +159,13 @@ function runDownloader(trackId: number, out: string, quality: string, query: str
       '--audio-quality', quality,
       '--no-warnings',
       '--geo-bypass',
-      '--extractor-args', YT_EXTRACTOR_ARGS,
+      '--extractor-args', extractorArgs,
       '--newline',
-      '--progress-template', '[download] %(progress._percent_str)s',
+      '--progress-template', PROGRESS_TEMPLATE,
+      // Mantém o áudio original depois da conversão: pode estar tocando (ver `partialAudio`).
+      '--keep-video',
+      // Explícito por causa do --keep-video: com ele, o yt-dlp baixaria também o vídeo.
+      '--format', 'bestaudio/best',
     ];
     args.push('-o', out, query);
 
@@ -117,6 +178,8 @@ function runDownloader(trackId: number, out: string, quality: string, query: str
       for (const line of lines) {
         const pct = parsePercent(line);
         if (pct !== null) downloadProgress.set(trackId, pct);
+        const partial = parsePartial(line);
+        if (partial) partialAudio.set(trackId, partial);
       }
     });
 
