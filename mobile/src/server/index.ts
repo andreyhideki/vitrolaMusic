@@ -16,8 +16,10 @@ import { settingsRouter } from '../../../api/src/routes/settings';
 import { previewRouter } from '../../../api/src/routes/preview';
 import { playsRouter } from '../../../api/src/routes/plays';
 import { analyticsRouter } from '../../../api/src/routes/analytics';
+import { downloadsRouter } from '../../../api/src/routes/downloads';
 import { catalogRouter } from '../../../api/src/routes/catalog';
-import { downloadNow, resumeDownloads } from '../../../api/src/services/downloader';
+import { downloadNow, isPausedTrack, resumeDownloads, resumeNow } from '../../../api/src/services/downloader';
+import { PAUSED_MESSAGE, isProbing, pausedUntil } from '../../../api/src/services/downloadPause';
 import { analyzeMissingLoudness } from '../../../api/src/services/loudness';
 import { holdPartial, partialAudio, releasePartial } from '../../../api/src/services/external';
 import { startCleanupScheduler } from './cleanup';
@@ -42,6 +44,7 @@ mount('/api/settings', settingsRouter);
 mount('/api/preview', previewRouter);
 mount('/api/plays', playsRouter);
 mount('/api/analytics', analyticsRouter);
+mount('/api/downloads', downloadsRouter);
 mount('/api', catalogRouter);
 
 /** Faz `fetch('/api/...')` do frontend ir para os routers locais; o resto segue normal. */
@@ -99,6 +102,7 @@ async function playWhileDownloading(id: number): Promise<string> {
     // Pronta (ex.: veio da pasta de importação) ou terminou enquanto esperava.
     const filePath = row.download_status === 'ready' ? resolveTrackFile(row.file_path) : null;
     if (filePath) return playableFileUrl(filePath);
+    if (isPausedTrack(id)) throw new Error(PAUSED_MESSAGE);
     if (row.download_status === 'failed') throw new Error('Não foi possível baixar esta música');
 
     const partial = partialAudio.get(id);
@@ -125,9 +129,16 @@ export async function resolveStreamUrl(trackId: string, apiUrl: string): Promise
   return playableFileUrl(filePath);
 }
 
-/** Quantas faixas estão na fila ou baixando (enquanto houver, o app fica vivo em segundo plano). */
+// Usadas por `networkChange.ts` (troca de rede durante a pausa do YouTube).
+export { isProbing, pausedUntil, resumeNow };
+
+/**
+ * Quantas faixas estão na fila ou baixando (enquanto houver, o app fica vivo em segundo plano).
+ * Com os downloads pausados pelo YouTube a fila não conta: seria até 1 h de bateria à toa.
+ */
 export function pendingDownloads(): number {
-  const r = db.prepare("SELECT COUNT(*) AS c FROM tracks WHERE download_status IN ('pending', 'downloading')").get() as { c: number };
+  const statuses = pausedUntil() ? "'downloading'" : "'pending', 'downloading'";
+  const r = db.prepare(`SELECT COUNT(*) AS c FROM tracks WHERE download_status IN (${statuses})`).get() as { c: number };
   return r.c;
 }
 

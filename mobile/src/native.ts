@@ -9,6 +9,9 @@ export interface ExecResult {
   stderr: string;
 }
 
+/** Rede em uso; `none` também quando ela ainda não tem acesso à internet. */
+export type NetworkType = 'wifi' | 'cellular' | 'vpn' | 'other' | 'none';
+
 export interface VitrolaPlugin {
   /**
    * Roda um programa nativo e espera terminar. Com `streamOutput`, cada linha do stdout
@@ -27,6 +30,7 @@ export interface VitrolaPlugin {
   }): Promise<void>;
   /** O app está fora da otimização de bateria (downloads seguem no ritmo normal em segundo plano)? */
   getBackgroundStatus(): Promise<{ unrestricted: boolean }>;
+  getNetworkType(): Promise<{ type: NetworkType }>;
   /** Abre o pedido do sistema para o app rodar sem restrição em segundo plano. */
   requestUnrestrictedBackground(): Promise<{ unrestricted: boolean }>;
   /** Abre as informações do app (MIUI: "Economia de bateria" e "Início automático"). */
