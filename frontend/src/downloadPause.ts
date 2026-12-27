@@ -40,8 +40,8 @@ export function watchDownloadPause(): () => void {
   };
 }
 
-export function pauseMessage(pausedUntil: number, waiting: number): string {
+/** Curto de propósito: no celular o aviso divide a largura com o botão. */
+export function pauseMessage(pausedUntil: number): string {
   const time = new Date(pausedUntil).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-  const queue = waiting > 0 ? ` (${waiting} na fila)` : '';
-  return `O YouTube limitou sua rede. Os downloads voltam às ${time}${queue}. Até lá, só tocam as músicas já baixadas.`;
+  return `O YouTube limitou a rede. Downloads voltam às ${time}.`;
 }

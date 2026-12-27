@@ -200,6 +200,10 @@ main {
   font-size: 14px;
 }
 .pause-banner button { flex: none; }
+@media (max-width: 640px) {
+  .pause-banner { padding: 6px 12px; font-size: 13px; }
+  .pause-banner button { padding: 6px 12px; }
+}
 
 body.theme-light main {
   background: linear-gradient(#e0e0e0, var(--bg) 320px);

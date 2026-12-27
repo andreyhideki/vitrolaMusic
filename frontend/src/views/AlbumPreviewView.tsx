@@ -24,7 +24,6 @@ export function AlbumPreviewView({ catalogId, type = 'album' }: { catalogId: str
   const [data, setData] = useState<AlbumPreviewResponse | null>(null);
   const [error, setError] = useState('');
   const [importingAlbum, setImportingAlbum] = useState(false);
-  const [importedTrackIds, setImportedTrackIds] = useState<Set<number>>(new Set());
   const [progressMap, setProgressMap] = useState<Record<number, ProgressInfo>>({});
   const replace = useNav((s) => s.replace);
   const pollingRef = useRef<Set<number>>(new Set());
@@ -137,7 +136,6 @@ export function AlbumPreviewView({ catalogId, type = 'album' }: { catalogId: str
     try {
       const { track } = await send<{ track: TrackDto }>('POST', '/import/track', { catalogId: trackCatalogId });
       useLibrary.getState().upsert([track]);
-      setImportedTrackIds((prev) => new Set(prev).add(track.id));
       setData((prev) => {
         if (!prev) return prev;
         return {
@@ -202,8 +200,8 @@ export function AlbumPreviewView({ catalogId, type = 'album' }: { catalogId: str
           const ready = effectiveStatus === 'ready' && localId !== null;
           const playable = localId !== null && canPlayStatus(effectiveStatus, streaming);
           const downloading = localId !== null && effectiveStatus !== 'ready' && effectiveStatus !== 'failed';
-          const showProgress = downloading && (progress?.percent ?? 0) < 100;
-          const imported = localId !== null && importedTrackIds.has(localId);
+          // Na fila (inclusive na pausa dos downloads) não há progresso: a barra em 0% parece travada.
+          const showProgress = localId !== null && effectiveStatus === 'downloading' && (progress?.percent ?? 0) < 100;
 
           return (
             <li key={t.catalogId} className={`track ${ready ? '' : 'unavailable'} ${localId !== null && String(localId) === currentTrackId ? 'playing' : ''}`}>
@@ -231,10 +229,10 @@ export function AlbumPreviewView({ catalogId, type = 'album' }: { catalogId: str
               )}
               <span className="muted">{fmtDuration(t.durationSeconds)}</span>
               <button
-                disabled={ready || imported}
+                disabled={ready || downloading}
                 onClick={() => importTrack(t.catalogId)}
               >
-                {ready ? 'Baixada' : imported ? 'Importando…' : 'Importar'}
+                {ready ? 'Baixada' : downloading ? STATUS_LABEL[effectiveStatus] : 'Importar'}
               </button>
             </li>
           );

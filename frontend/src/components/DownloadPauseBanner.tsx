@@ -5,7 +5,7 @@ import { useNotice } from '../notice';
 
 /** Aviso fixo no topo enquanto o YouTube limita a rede e os downloads esperam. */
 export function DownloadPauseBanner() {
-  const { pausedUntil, waiting } = useDownloadPause();
+  const pausedUntil = useDownloadPause((s) => s.pausedUntil);
   const [busy, setBusy] = useState(false);
 
   if (!pausedUntil) return null;
@@ -23,7 +23,7 @@ export function DownloadPauseBanner() {
 
   return (
     <div className="pause-banner" role="status">
-      <span>{pauseMessage(pausedUntil, waiting)}</span>
+      <span>{pauseMessage(pausedUntil)}</span>
       <button onClick={retry} disabled={busy} title="Útil se você trocou de rede (ex.: do Wi-Fi para os dados móveis)">
         Tentar agora
       </button>
