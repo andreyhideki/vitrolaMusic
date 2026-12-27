@@ -8,7 +8,9 @@ import { db } from '../db.js';
  * Fica na tabela `settings`: fechar e abrir o app não recomeça os pedidos.
  */
 const MINUTE = 60_000;
-const PAUSES_MS = [15 * MINUTE, 30 * MINUTE, 60 * MINUTE];
+const HOUR = 60 * MINUTE;
+// O limite pode durar dias: as pausas longas deixam uns 2 testes por dia, em vez de 24.
+const PAUSES_MS = [15 * MINUTE, 30 * MINUTE, HOUR, 3 * HOUR, 6 * HOUR, 12 * HOUR];
 const UNTIL = 'downloadPausedUntil';
 const LEVEL = 'downloadPauseLevel';
 
@@ -32,8 +34,10 @@ function write(key: string, value: number): void {
 export function pausedUntil(): number | null {
   const until = read(UNTIL);
   const left = until - Date.now();
-  // Mais longe que a maior pausa: o relógio do aparelho mudou.
-  return left > 0 && left <= PAUSES_MS[PAUSES_MS.length - 1] ? until : null;
+  if (left <= 0) return null;
+  // Mais longe que a pausa atual: o relógio do aparelho mudou.
+  const level = Math.min(Math.max(read(LEVEL), 1), PAUSES_MS.length);
+  return left <= PAUSES_MS[level - 1] ? until : null;
 }
 
 /** A pausa acabou, mas nenhuma música baixou ainda: uma de cada vez, para testar a rede. */

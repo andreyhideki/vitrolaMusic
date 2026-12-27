@@ -41,7 +41,10 @@ export function watchDownloadPause(): () => void {
 }
 
 /** Curto de propósito: no celular o aviso divide a largura com o botão. */
-export function pauseMessage(pausedUntil: number): string {
-  const time = new Date(pausedUntil).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-  return `O YouTube limitou a rede. Downloads voltam às ${time}.`;
+export function pauseMessage(pausedUntil: number, now = Date.now()): string {
+  const until = new Date(pausedUntil);
+  const time = until.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  // A pausa chega a 12 h: pode terminar no dia seguinte.
+  const day = until.toDateString() === new Date(now).toDateString() ? '' : 'amanhã ';
+  return `O YouTube limitou a rede. Downloads voltam ${day}às ${time}.`;
 }

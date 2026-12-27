@@ -290,6 +290,30 @@ describe('API local do APK', () => {
     for (const id of others) await call(`/api/tracks/${id}`, { method: 'DELETE' });
   });
 
+  it('a pausa cresce até 12 h enquanto a rede segue limitada e recomeça depois de um download', async () => {
+    const { db } = await import('../../../api/src/db');
+    const pause = await import('../../../api/src/services/downloadPause');
+    const minutes = () => Math.round((pause.pausedUntil()! - Date.now()) / 60_000);
+    const seen: number[] = [];
+    for (let i = 0; i < 7; i++) {
+      pause.pauseDownloads();
+      seen.push(minutes());
+      pause.endPause();
+    }
+    expect(seen).toEqual([15, 30, 60, 180, 360, 720, 720]);
+
+    pause.downloadSucceeded();
+    expect(pause.isProbing()).toBe(false);
+    pause.pauseDownloads();
+    expect(minutes()).toBe(15);
+
+    // Relógio do aparelho atrasado em 3 h: a pausa de 15 min não vira uma de 3 h.
+    db.prepare("UPDATE settings SET value = ? WHERE key = 'downloadPausedUntil'").run(String(Date.now() + 3 * 3_600_000));
+    expect(pause.pausedUntil()).toBeNull();
+    pause.endPause();
+    pause.downloadSucceeded();
+  });
+
   it('a música pedida e a próxima baixam mesmo com a fila normal ocupada', async () => {
     const { db } = await import('../../../api/src/db');
     const { enqueueDownload, downloadNow } = await import('../../../api/src/services/downloader');
