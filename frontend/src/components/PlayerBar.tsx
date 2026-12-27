@@ -14,7 +14,7 @@ export function PlayerBar() {
   const currentId = usePlayerStore((s) => s.currentTrackId);
   const shuffle = usePlayerStore((s) => s.shuffle);
   const repeat = usePlayerStore((s) => s.repeat);
-  const { position, duration, playing } = usePlayback();
+  const { position, duration, playing, loading } = usePlayback();
   const track = useLibrary((s) => (currentId ? s.byId[currentId] : undefined));
   const [volume, setVolume] = useState(1);
   const [muted, setMuted] = useState(false);
@@ -57,8 +57,8 @@ export function PlayerBar() {
         <div style={{ minWidth: 0 }}>
           <div className="title">{track?.title ?? 'Nada tocando'}</div>
           <div className="muted">
-            {track?.artistName ?? ''}
-            {track?.bitrateKbps ? ` · ${fmtBitrate(track.bitrateKbps)}` : ''}
+            {loading ? 'Carregando…' : track?.artistName ?? ''}
+            {!loading && track?.bitrateKbps ? ` · ${fmtBitrate(track.bitrateKbps)}` : ''}
           </div>
         </div>
       </div>

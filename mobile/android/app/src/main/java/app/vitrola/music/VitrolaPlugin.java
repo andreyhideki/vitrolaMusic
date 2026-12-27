@@ -3,6 +3,8 @@ package app.vitrola.music;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.net.ConnectivityManager;
+import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Build;
 import android.os.PowerManager;
@@ -316,6 +318,23 @@ public class VitrolaPlugin extends Plugin {
     public void getBackgroundStatus(PluginCall call) {
         JSObject r = new JSObject();
         r.put("unrestricted", isIgnoringBatteryOptimizations());
+        call.resolve(r);
+    }
+
+    /** Rede em uso: wifi, cellular, vpn, other ou none (sem rede, ou ainda sem acesso à internet). */
+    @PluginMethod
+    public void getNetworkType(PluginCall call) {
+        ConnectivityManager cm = (ConnectivityManager) getContext().getSystemService(Context.CONNECTIVITY_SERVICE);
+        NetworkCapabilities caps = cm == null ? null : cm.getNetworkCapabilities(cm.getActiveNetwork());
+        String type;
+        if (caps == null || !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) type = "none";
+        // Antes das outras: a VPN também informa a rede por baixo, mas sai por outro endereço.
+        else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) type = "vpn";
+        else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) type = "wifi";
+        else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) type = "cellular";
+        else type = "other";
+        JSObject r = new JSObject();
+        r.put("type", type);
         call.resolve(r);
     }
 

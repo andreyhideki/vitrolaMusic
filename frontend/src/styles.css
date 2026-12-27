@@ -188,6 +188,23 @@ main {
   background: linear-gradient(#222, var(--bg) 320px);
 }
 
+/* Downloads pausados pelo limite do YouTube. */
+.pause-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px max(24px, env(safe-area-inset-right)) 8px max(24px, env(safe-area-inset-left));
+  background: var(--notice-bg);
+  border-left: 4px solid var(--accent);
+  font-size: 14px;
+}
+.pause-banner button { flex: none; }
+@media (max-width: 640px) {
+  .pause-banner { padding: 6px 12px; font-size: 13px; }
+  .pause-banner button { padding: 6px 12px; }
+}
+
 body.theme-light main {
   background: linear-gradient(#e0e0e0, var(--bg) 320px);
 }
