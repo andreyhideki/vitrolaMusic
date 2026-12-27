@@ -115,6 +115,11 @@ if (!hasColumn('tracks', 'last_played_at')) {
   db.exec(`ALTER TABLE tracks ADD COLUMN last_played_at TEXT`);
 }
 
+// Vídeo do YouTube encontrado para a faixa: as novas tentativas não repetem a busca.
+if (!hasColumn('tracks', 'source_video_id')) {
+  db.exec(`ALTER TABLE tracks ADD COLUMN source_video_id TEXT`);
+}
+
 // Loudness integrada (LUFS) medida pelo ffmpeg, usada na normalização de volume do player.
 if (!hasColumn('tracks', 'loudness_lufs')) {
   db.exec(`ALTER TABLE tracks ADD COLUMN loudness_lufs REAL`);
